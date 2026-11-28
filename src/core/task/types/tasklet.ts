@@ -130,6 +130,7 @@ export interface TaskletSleepOptions {
 
 export type TaskletWakeResult =
 	| { reason: "event"; taskletId: string; eventId: string }
+	| { reason: "pending_request"; taskletId: string; requestId: string; messageType: "reply" | "permission_decision" }
 	| { reason: "mail"; from: string; messageId: string }
 	| { reason: "journal"; from: string; messageId: string }
 	| { reason: "timeout" | "user_message" | "cancelled" }

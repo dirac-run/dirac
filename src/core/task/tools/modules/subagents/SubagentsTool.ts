@@ -322,7 +322,7 @@ export const subagents_spec: DiracToolSpec = {
 			name: "timeout_ms",
 			type: "integer",
 			required: false,
-			instruction: "Only for sleep: optional relative deadline in milliseconds.",
+			instruction: "Only for sleep: optional relative deadline in milliseconds. Without a deadline, a selected child's unanswered request prevents sleep. On pending_request, inspect the request if needed, then use message with its request ID and reported message type.",
 			minimum: 0,
 			maximum: 2147483647,
 		},

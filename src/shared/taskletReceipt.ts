@@ -68,7 +68,7 @@ export interface TaskletReceipt {
 	totalCount?: number
 	hasMore?: boolean
 	fragment?: boolean
-	wakeReason?: "event" | "mail" | "journal" | "timeout" | "user_message" | "cancelled"
+	wakeReason?: "event" | "pending_request" | "mail" | "journal" | "timeout" | "user_message" | "cancelled"
 	/** The selected wake sources, not an indication of their completion. */
 	waitScope?: "any_tasklet" | "selected_tasklets" | "time_or_user"
 	waitSourceCount?: number
@@ -177,6 +177,7 @@ export function taskletReceiptNote(receipt: TaskletReceipt): string | undefined 
 		}
 		const reasons = {
 			event: "Agent update received",
+			pending_request: "An agent is waiting for your decision",
 			mail: "Agent message received",
 			journal: "Journal notification received",
 			timeout: "Deadline reached",

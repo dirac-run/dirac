@@ -1515,6 +1515,120 @@ describe("TaskletHost asynchronous ownership", () => {
 			await entry.waiting
 		})
 
+		for (const messageType of ["permission_decision", "reply"] as const) {
+			for (const scope of ["all", "matching"] as const) {
+				it(`returns a pending_request wake for a delivered unresolved ${messageType} when sleeping for ${scope} children`, async () => {
+					const input = messageType === "permission_decision"
+						? request("delivered-permission")
+						: { card: { ...request("delivered-question").card, requireApproval: false, requireFeedback: true } }
+					const entry = await registerInteraction(input)
+					const delivery = (await host.prepareEventDelivery())!
+					await delivery.acknowledge()
+					assert.equal(typeof (await savedCommunications(entry.child.id))[0].deliveredAt, "number")
+					assert.equal(await host.prepareEventDelivery(), undefined)
+
+					for (let attempt = 0; attempt < 2; attempt++) {
+						const sleeping = host.sleep(scope === "all" ? {} : { taskletIds: [entry.child.id] })
+						assert.equal(host.isSleeping, false, "An unresolved delivered request must not allow an unbounded sleep")
+						assert.deepEqual(await sleeping, {
+							reason: "pending_request",
+							taskletId: entry.child.id,
+							requestId: entry.requestId,
+							messageType,
+						})
+						assert.equal(host.inspect(entry.child.id).interactions[0].status, "pending")
+						assert.equal(await host.prepareEventDelivery(), undefined, "The request must not be redelivered")
+					}
+					await host.resolveInteraction(entry.child.id, entry.requestId, { operation: "reject" })
+					await entry.waiting
+				})
+			}
+		}
+
+		it("allows an unbounded sibling sleep despite a delivered unresolved request", async () => {
+			const entry = await registerInteraction()
+			const sibling = await respondingChild()
+			await (await host.prepareEventDelivery())!.acknowledge()
+			const sleeping = host.sleep({ taskletIds: [sibling.child.id] })
+			assert.equal(host.isSleeping, true)
+			await sibling.counterparty.recordResponse({ operation: ResponseOperation.PROGRESS, text: "sibling progress" })
+			assert.deepEqual(await sleeping, {
+				reason: "event",
+				taskletId: sibling.child.id,
+				eventId: (await savedCommunications(sibling.child.id))[0].id,
+			})
+			assert.equal(host.inspect(entry.child.id).interactions[0].status, "pending")
+			await host.resolveInteraction(entry.child.id, entry.requestId, { operation: "reject" })
+			await entry.waiting
+		})
+
+		it("honors explicit bounded sleeps despite a delivered unresolved request", async () => {
+			const entry = await registerInteraction()
+			await (await host.prepareEventDelivery())!.acknowledge()
+			const clock = sandbox.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+			for (const taskletIds of [undefined, [entry.child.id], []]) {
+				for (const timeoutMs of [0, 10]) {
+					const sleeping = host.sleep({ taskletIds, timeoutMs })
+					assert.equal(host.isSleeping, true)
+					if (timeoutMs > 0) {
+						await clock.tickAsync(timeoutMs - 1)
+						assert.equal(host.isSleeping, true)
+					}
+					await clock.tickAsync(timeoutMs === 0 ? 0 : 1)
+					assert.deepEqual(await sleeping, { reason: "timeout" })
+					assert.equal(host.isSleeping, false)
+					assert.equal(clock.countTimers(), 0)
+				}
+			}
+			assert.equal(host.inspect(entry.child.id).interactions[0].status, "pending")
+			await host.resolveInteraction(entry.child.id, entry.requestId, { operation: "reject" })
+			await entry.waiting
+		})
+
+		for (const scope of ["all", "matching"] as const) {
+			it(`restores normal unbounded sleep for ${scope} children after resolving a delivered request`, async () => {
+				const entry = await registerInteraction()
+				await (await host.prepareEventDelivery())!.acknowledge()
+				await host.resolveInteraction(entry.child.id, entry.requestId, { operation: "reject" })
+				await entry.waiting
+				assert.equal(host.inspect(entry.child.id).interactions[0].status, "resolved")
+				assert.equal(await host.prepareEventDelivery(), undefined)
+				const sleeping = host.sleep(scope === "all" ? {} : { taskletIds: [entry.child.id] })
+				assert.equal(host.isSleeping, true)
+				await entry.counterparty.recordResponse({ operation: ResponseOperation.PROGRESS, text: "continued after decision" })
+				assert.deepEqual(await sleeping, {
+					reason: "event",
+					taskletId: entry.child.id,
+					eventId: (await savedCommunications(entry.child.id))[1].id,
+				})
+			})
+		}
+
+		it("waits for an in-flight decision and wakes if it leaves a delivered request pending", async () => {
+			const entry = await registerInteraction()
+			await (await host.prepareEventDelivery())!.acknowledge()
+			const authority = deferred<{ approved: boolean; assertCurrent: () => void }>()
+			owner.authorizePermission.returns(authority.promise)
+			const resolution = host.resolveInteraction(entry.child.id, entry.requestId, { operation: "approve" })
+			const sleeping = host.sleep({ taskletIds: [entry.child.id] })
+			try {
+				assert.equal(host.isSleeping, true, "An in-flight decision must be allowed to finish")
+			} finally {
+				authority.resolve({ approved: false, assertCurrent: () => { } })
+			}
+			assert.deepEqual(await resolution, { status: "requires_user_approval" })
+			assert.equal(host.isSleeping, false, "A failed approval must recheck the pending request")
+			assert.deepEqual(await sleeping, {
+				reason: "pending_request",
+				taskletId: entry.child.id,
+				requestId: entry.requestId,
+				messageType: "permission_decision",
+			})
+			assert.equal(host.inspect(entry.child.id).interactions[0].status, "pending")
+			await host.resolveInteraction(entry.child.id, entry.requestId, { operation: "reject" })
+			await entry.waiting
+		})
+
 		it("wakes synchronously on response append while delivery still waits for persistence", async () => {
 			const { child, counterparty } = await respondingChild()
 			const entered = deferred<void>()

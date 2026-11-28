@@ -132,6 +132,7 @@ describe("Tasklet communication receipts", () => {
 
 	it("uses concise wake reasons and leaves ordinary acceptance to the status label", () => {
 		for (const [wakeReason, note] of [
+			["pending_request", "An agent is waiting for your decision."],
 			["mail", "Agent message received."],
 			["journal", "Journal notification received."],
 			["timeout", "Deadline reached."],

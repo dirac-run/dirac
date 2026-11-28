@@ -2174,12 +2174,10 @@ export class TaskletHost {
 				if (mail) return finish({ reason: "mail", from: mail.from, messageId: mail.id })
 				const notice = this.agentCommunication.firstPendingJournalNotice("Dirac", ids)
 				if (notice) return finish({ reason: "journal", from: notice.author, messageId: notice.message_id })
-				const failed = [...this.children.values()].find(
-					(child) => (!ids || ids.has(child.record.id)) && child.settlementError,
-				)
+				const selected = [...this.children.values()].filter((child) => !ids || ids.has(child.record.id))
+				const failed = selected.find((child) => child.settlementError)
 				if (failed) return finish(new Error(`Tasklet ${failed.record.id} settlement failed: ${failed.settlementError!.message}`))
-				const event = [...this.children.values()]
-					.filter((child) => !ids || ids.has(child.record.id))
+				const event = selected
 					.flatMap((child) => child.events)
 					.filter(
 						(event) =>
@@ -2188,7 +2186,18 @@ export class TaskletHost {
 							event.communication.type !== "message",
 					)
 					.sort((a, b) => a.createdAt - b.createdAt)[0]
-				if (event) finish({ reason: "event", taskletId: event.taskletId, eventId: event.id })
+				if (event) return finish({ reason: "event", taskletId: event.taskletId, eventId: event.id })
+				if (timeoutMs !== undefined) return
+				// Delivery is not a decision. A child waiting for the parent may have no next event.
+				for (const child of selected) {
+					for (const { record, resolving } of child.interactions.values()) {
+						if (record.status !== "pending" || resolving) continue
+						return finish({
+							reason: "pending_request", taskletId: child.record.id, requestId: record.id,
+							messageType: record.kind === "permission" ? "permission_decision" : "reply",
+						})
+					}
+				}
 			}
 			this.sleepWaiter = { check, finish }
 			signal?.addEventListener("abort", cancel, { once: true })
@@ -3027,6 +3036,7 @@ export class TaskletHost {
 		} finally {
 			interaction.resolving = false
 			this.resolutions.delete(resolution)
+			if (interaction.record.status === "pending") this.sleepWaiter?.check()
 		}
 	}
 
