@@ -1260,7 +1260,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 				flexDirection="column"
 				flexGrow={1}
 				width="100%"
-				{...(isEmptyConversation ? { maxHeight: Math.max(1, terminalRows - 6) } : {})}>
+				maxHeight={isEmptyConversation && activePanel?.type !== CliPanelType.HELP ? Math.max(1, terminalRows - 6) : undefined}>
 				{isWelcomeState && (
 					<ChatHeader
 						isWelcomeState={isWelcomeState}

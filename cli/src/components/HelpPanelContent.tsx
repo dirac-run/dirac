@@ -34,6 +34,15 @@ export const HelpPanelContent: React.FC<HelpPanelContentProps> = ({ onClose }) =
 		{ isActive: isRawModeSupported },
 	)
 
+	const renderHelpRow = ([label, description]: string[]) => (
+		<Box key={label} paddingLeft={2} gap={1}>
+			<Box width={keyColumnWidth} flexShrink={0}>
+				<Text color={theme.text}>{label}</Text>
+			</Box>
+			<Text>{description}</Text>
+		</Box>
+	)
+
 	return (
 		<Panel label="Help">
 			<Box flexDirection="column" gap={1}>
@@ -70,15 +79,7 @@ export const HelpPanelContent: React.FC<HelpPanelContentProps> = ({ onClose }) =
 						["Shift+Tab", "Toggle auto-approve"],
 						["Esc", "Cancel current action"],
 						["Ctrl+C", "Interrupt / exit"],
-					].map(([key, desc], i) => (
-						<Text key={i}>
-							{"  "}
-							<Box width={keyColumnWidth}>
-								<Text color={theme.text}>{key}</Text>
-							</Box>
-							<Text>{desc}</Text>
-						</Text>
-					))}
+					].map(renderHelpRow)}
 				</Box>
 
 				<Text color={theme.muted}>{"─".repeat(separatorWidth)}</Text>
@@ -99,15 +100,7 @@ export const HelpPanelContent: React.FC<HelpPanelContentProps> = ({ onClose }) =
 						["/quiet", "Toggle card bodies for future tool output"],
 						["/clear", "Start a fresh task"],
 						["/q", "Quit Dirac"],
-					].map(([cmd, desc], i) => (
-						<Text key={i}>
-							{"  "}
-							<Box width={keyColumnWidth}>
-								<Text color={theme.text}>{cmd}</Text>
-							</Box>
-							<Text>{desc}</Text>
-						</Text>
-					))}
+					].map(renderHelpRow)}
 				</Box>
 
 				<Text color={theme.muted}>{"─".repeat(separatorWidth)}</Text>
