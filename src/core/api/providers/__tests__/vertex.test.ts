@@ -40,7 +40,7 @@ describe("VertexHandler", () => {
 		it("should return the default model when no apiModelId is configured", () => {
 			const handler = new VertexHandler({ vertexProjectId: "proj", vertexRegion: "us-east1" })
 			const result = handler.getModel()
-			result.id.should.equal(vertexDefaultModelId)
+			result.id.should.equal("gemini-4-neon")
 			result.info.should.deepEqual((vertexModels as any)[vertexDefaultModelId])
 		})
 
@@ -59,7 +59,7 @@ describe("VertexHandler", () => {
 			const handler = new VertexHandler({
 				vertexProjectId: "proj",
 				vertexRegion: "us-east1",
-				apiModelId: "nonexistent-model",
+				apiModelId: "gemini-4-argon",
 			})
 			const result = handler.getModel()
 			result.id.should.equal(vertexDefaultModelId)

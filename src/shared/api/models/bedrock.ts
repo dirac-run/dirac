@@ -6,6 +6,12 @@ export type BedrockModelId = keyof typeof bedrockModels
 export const bedrockDefaultModelId: BedrockModelId = "anthropic.claude-sonnet-5"
 
 export const bedrockModels = {
+	"anthropic.claude-fable-5-2": {
+		...MODEL_CAPABILITIES["claude-fable-5-2"],
+		supportsPromptCache: true,
+		supportsGlobalEndpoint: true,
+		description: "Requires a US or global inference profile and an external AWS data-retention opt-in (aws_review). Bedrock pricing is not yet verified; cost estimates are unavailable.",
+	},
 	"anthropic.claude-sonnet-5-5": {
 		...MODEL_CAPABILITIES["claude-sonnet-5-5"],
 		supportsPromptCache: true,

@@ -5,6 +5,8 @@
 		"europe-west1",
 		"europe-west4",
 		"asia-southeast1",
+		"us",
+		"eu",
 		"global"
 	]
 }

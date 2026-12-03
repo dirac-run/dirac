@@ -91,7 +91,7 @@ export class AnthropicHandler implements ApiHandler {
 				client.beta.messages.create as unknown as (
 					params: BetaMessageCreateParamsStreaming & { speed: "fast" },
 				) => Promise<AsyncIterable<BetaRawMessageStreamEvent>>
-			)({ ...body, betas: [ANTHROPIC_FAST_MODE_BETA], speed: "fast" })
+			)({ ...body, ...(model.id === "claude-fable-5-2" ? {} : { betas: [ANTHROPIC_FAST_MODE_BETA] }), speed: "fast" })
 		}
 
 		const nativeToolsOn = (tools?.length ?? 0) > 0

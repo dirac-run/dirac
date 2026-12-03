@@ -221,6 +221,20 @@ export class AwsBedrockHandler implements ApiHandler {
 	 * For custom models, returns the raw model ID without any encoding.
 	 */
 	async getModelId(): Promise<string> {
+		const modelId = this.getModel().id
+		const fableId = "anthropic.claude-fable-5-2"
+		if (!this.options.awsBedrockCustomSelected && modelId.endsWith(fableId)) {
+			if (modelId === `global.${fableId}` || modelId === `us.${fableId}`) return modelId
+			if (modelId !== fableId) {
+				throw new Error("Claude Fable 5.2 on Bedrock supports only US or global inference profiles")
+			}
+			if (!this.options.awsUseCrossRegionInference) {
+				throw new Error("Claude Fable 5.2 on Bedrock requires cross-region inference; enable a US or global inference profile")
+			}
+			if (this.options.awsUseGlobalInference) return `global.${fableId}`
+			if (/^(us|ca)-/.test(this.getRegion())) return `us.${fableId}`
+			throw new Error("Claude Fable 5.2 on Bedrock requires global inference outside supported US and Canada source regions")
+		}
 		if (!this.options.awsBedrockCustomSelected && this.options.awsUseCrossRegionInference) {
 			if (this.getModel().info.supportsGlobalEndpoint && this.options.awsUseGlobalInference) {
 				return `global.${this.getModel().id}`

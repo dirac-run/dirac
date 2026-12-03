@@ -1,12 +1,14 @@
 import type { ModelInfo } from "./types"
 import { MODEL_CAPABILITIES } from "./capabilities"
 import { CLAUDE_HAIKU_5_5_TIERS } from "./anthropic"
+import { gemini4Models, geminiDefaultModelId } from "./gemini"
 
 export type VertexModelId = keyof typeof vertexModels
 
-export const vertexDefaultModelId: VertexModelId = "gemini-3-pro-preview"
+export const vertexDefaultModelId: VertexModelId = geminiDefaultModelId
 
 export const vertexModels = {
+	...gemini4Models,
 	"gemini-3.1-pro-preview": {
 		...MODEL_CAPABILITIES["gemini-3.1-pro-preview"],
 		supportsPromptCache: true,
@@ -119,15 +121,15 @@ export const vertexModels = {
 			supportsThinkingLevel: true,
 		},
 	},
-	"gemini-4-argon": {
-		...MODEL_CAPABILITIES["gemini-4-argon"],
+	"claude-fable-5-2": {
+		...MODEL_CAPABILITIES["claude-fable-5-2"],
 		supportsPromptCache: true,
 		supportsGlobalEndpoint: true,
-		inputPrice: 2.0,
-		outputPrice: 10.0,
-		cacheReadsPrice: 0.1,
-		cacheWritesPrice: 0.0,
-		description: "Google's Gemini 4 Argon model for agentic workflows and multimodal reasoning.",
+		inputPrice: 8.0,
+		outputPrice: 40.0,
+		cacheWritesPrice: 10.0,
+		cacheReadsPrice: 0.2,
+		description: "Available through global, us, or eu endpoints after model enablement and data-sharing consent. Requires 30-day data retention. Listed prices are global; non-global endpoints cost 10% more.",
 	},
 	"claude-sonnet-5-5": {
 		...MODEL_CAPABILITIES["claude-sonnet-5-5"],

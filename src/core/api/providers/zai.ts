@@ -16,6 +16,7 @@ import { version as extensionVersion } from "../../../../package.json"
 import { ApiHandler, CommonApiHandlerOptions } from ".."
 import { withRetry } from "../retry"
 import { convertToOpenAiMessages } from "../transform/openai-format"
+import { addReasoningContent } from "../transform/r1-format"
 import { ApiStream } from "../transform/stream"
 import { getOpenAIToolParams, ToolCallProcessor } from "../transform/tool-call-processor"
 
@@ -97,15 +98,18 @@ export class ZAiHandler implements ApiHandler {
 		signal.throwIfAborted()
 		const client = this.ensureClient()
 		const model = this.getModel()
+		// GLM-5.4 preserves historical thinking by default; replay it alongside text and tool calls.
+		const preserveThinking = model.id === "glm-5.4"
+		const convertedMessages = convertToOpenAiMessages(messages, undefined, model.info.supportsImages !== false)
 		const openAiMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 			{ role: "system", content: systemPrompt },
-			...convertToOpenAiMessages(messages, undefined, this.getModel().info.supportsImages !== false),
+			...(preserveThinking ? addReasoningContent(convertedMessages, messages) : convertedMessages),
 		]
 
 		const reasoningEffort = resolveReasoningEffortForModel(model.id, model.info, this.options.reasoningEffort)
 		const reasoningParams = reasoningEffort
 			? {
-					thinking: { type: "enabled" },
+					thinking: { type: "enabled", ...(preserveThinking ? { clear_thinking: false } : {}) },
 					reasoning_effort: reasoningEffort,
 				}
 			: {}

@@ -6,6 +6,12 @@ export type mainlandZAiModelId = keyof typeof mainlandZAiModels
 export const mainlandZAiDefaultModelId: mainlandZAiModelId = "glm-5.2"
 
 export const mainlandZAiModels = {
+	"glm-5.4": {
+		...MODEL_CAPABILITIES["glm-5.4"],
+		supportsPromptCache: true,
+		temperature: 1,
+		// BigModel publishes RMB prices; leave USD estimates unknown rather than reuse international rates.
+	},
 	"glm-5.2": {
 		...MODEL_CAPABILITIES["glm-5.2"],
 		supportsPromptCache: true,

@@ -28,6 +28,17 @@ export type AnthropicModelId = keyof typeof anthropicModels
 export const anthropicDefaultModelId: AnthropicModelId = "claude-sonnet-5"
 
 export const anthropicModels = {
+	"claude-fable-5-2": {
+		...MODEL_CAPABILITIES["claude-fable-5-2"],
+		supportsPromptCache: true,
+		supportsFastMode: true,
+		fastModePriceMultiplier: 2,
+		inputPrice: 8.0,
+		outputPrice: 40.0,
+		cacheWritesPrice: 10.0,
+		cacheReadsPrice: 0.2,
+		description: "Claude Fable 5.2. Adaptive thinking is always on. Requires 30-day data retention. Fast mode is available at 2x token pricing.",
+	},
 	"claude-sonnet-5-5": {
 		...MODEL_CAPABILITIES["claude-sonnet-5-5"],
 		supportsPromptCache: true,

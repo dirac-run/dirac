@@ -7,7 +7,7 @@ import { claudeCodeDefaultModelId, claudeCodeModels } from "../claude-code"
 import { vertexDefaultModelId, vertexGlobalModels, vertexModels } from "../vertex"
 import type { ModelInfo } from "../types"
 
-const currentIds = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"] as const
+const currentIds = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1", "claude-fable-5-2"] as const
 
 describe("current Claude model catalog", () => {
 	for (const id of currentIds) {
@@ -19,7 +19,7 @@ describe("current Claude model catalog", () => {
 				expect(info.maxTokens).to.equal(128_000)
 				expect(info.supportsAdaptiveThinking).to.equal(true)
 				expect(info.reasoningEffortOptions).to.deep.equal(["low", "medium", "high", "xhigh", "max"])
-				expect(info).not.to.have.property("supportsFastMode", true)
+				if (id !== "claude-fable-5-2") expect(info).not.to.have.property("supportsFastMode", true)
 			}
 			expect(vertexGlobalModels).to.have.property(id)
 			expect(claudeCodeModels[id].supportsImages).to.equal(false)
@@ -31,7 +31,7 @@ describe("current Claude model catalog", () => {
 		expect(anthropicDefaultModelId).to.equal("claude-sonnet-5")
 		expect(bedrockDefaultModelId).to.equal("anthropic.claude-sonnet-5")
 		expect(claudeCodeDefaultModelId).to.equal("claude-sonnet-5")
-		expect(vertexDefaultModelId).to.equal("gemini-3-pro-preview")
+		expect(vertexDefaultModelId).to.equal("gemini-4-neon")
 		expect(anthropicModels).to.have.property("claude-haiku-4-5-20251001")
 		expect(bedrockModels).to.have.property("anthropic.claude-fable-5-v1")
 		expect(vertexModels).to.have.property("claude-haiku-4-5@20251001")
@@ -41,16 +41,30 @@ describe("current Claude model catalog", () => {
 		for (const catalog of [anthropicModels, vertexModels]) {
 			expect(catalog["claude-sonnet-5-5"]).to.include({ inputPrice: 2, outputPrice: 10, cacheWritesPrice: 2.5, cacheReadsPrice: 0.1 })
 			expect(catalog["claude-fable-5-1"]).to.include({ inputPrice: 10, outputPrice: 50, cacheWritesPrice: 12.5, cacheReadsPrice: 0.25 })
+			expect(catalog["claude-fable-5-2"]).to.include({ inputPrice: 8, outputPrice: 40, cacheWritesPrice: 10, cacheReadsPrice: 0.2 })
 			expect(catalog["claude-fable-5"].cacheReadsPrice).to.equal(1)
 		}
 	})
-	it("leaves unverified Bedrock prices unknown and omits the consent-gated Fable model", () => {
-		for (const id of ["anthropic.claude-sonnet-5-5", "anthropic.claude-haiku-5-5"] as const) {
+	it("leaves unverified Bedrock prices unknown and preserves the older catalog", () => {
+		for (const id of ["anthropic.claude-sonnet-5-5", "anthropic.claude-haiku-5-5", "anthropic.claude-fable-5-2"] as const) {
 			expect(bedrockModels[id]).not.to.have.property("inputPrice")
 			expect(bedrockModels[id]).not.to.have.property("outputPrice")
 			expect(bedrockModels[id]).not.to.have.property("tiers")
 		}
 		expect(bedrockModels).not.to.have.property("anthropic.claude-fable-5-1")
+	})
+
+	it("offers Fast mode only through the implemented Anthropic transport", () => {
+		expect(anthropicModels["claude-fable-5-2"]).to.include({ supportsFastMode: true, fastModePriceMultiplier: 2 })
+		expect(claudeCodeModels["claude-fable-5-2"].supportsFastMode).to.equal(false)
+		expect(vertexModels["claude-fable-5-2"]).not.to.have.property("supportsFastMode", true)
+		expect(bedrockModels["anthropic.claude-fable-5-2"]).not.to.have.property("supportsFastMode", true)
+	})
+
+	it("does not expose restricted Mythos models", () => {
+		for (const catalog of [anthropicModels, claudeCodeModels, vertexModels, bedrockModels]) {
+			expect(Object.keys(catalog).some((id) => id.includes("mythos"))).to.equal(false)
+		}
 	})
 
 	it("uses Claude Code's own thinking and effort defaults", () => {
@@ -94,9 +108,13 @@ describe("Claude thinking compatibility", () => {
 	})
 
 	it("keeps Fable thinking on and normalizes unsupported saved effort to high", () => {
-		const info = anthropicModels["claude-fable-5-1"]
-		expect(getAnthropicThinkingConfig("claude-fable-5-1", info, 0, "none")).to.deep.equal({ type: "adaptive", display: "summarized" })
-		expect(getAnthropicReasoningEffort(info, "none")).to.equal("high")
+		for (const id of ["claude-fable-5-1", "claude-fable-5-2"] as const) {
+			const info = anthropicModels[id]
+			for (const effort of ["none", "low", "medium", "high", "xhigh", "max"]) {
+				expect(getAnthropicThinkingConfig(id, info, 0, effort)).to.deep.equal({ type: "adaptive", display: "summarized" })
+			}
+			expect(getAnthropicReasoningEffort(info, "none")).to.equal("high")
+		}
 		expect(getAnthropicReasoningEffort(anthropicModels["claude-haiku-5-5"], "none")).to.equal("medium")
 	})
 

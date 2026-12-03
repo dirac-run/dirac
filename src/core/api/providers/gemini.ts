@@ -36,16 +36,18 @@ interface GeminiHandlerOptions extends CommonApiHandlerOptions {
 	ulid?: string
 }
 
-function mapReasoningEffortToGeminiThinkingLevel(effort: string): ThinkingLevel {
+function mapReasoningEffortToGeminiThinkingLevel(effort: string, supportsXHigh: boolean): ThinkingLevel {
 	switch (effort) {
 		case "minimal":
 		case "low":
 			return ThinkingLevel.LOW
 		case "medium":
 			return ThinkingLevel.MEDIUM
-		case "high":
 		case "xhigh":
 		case "max":
+			// The GenerateContent API accepts XHIGH; our SDK version predates the enum member.
+			return supportsXHigh ? ("XHIGH" as ThinkingLevel) : ThinkingLevel.HIGH
+		case "high":
 			return ThinkingLevel.HIGH
 		default:
 			return ThinkingLevel.LOW
@@ -112,6 +114,8 @@ export class GeminiHandler implements ApiHandler {
 						location,
 						httpOptions: {
 							headers: externalHeaders,
+							// The pinned SDK does not resolve the EU multi-region hostname.
+							...(location === "eu" ? { baseUrl: "https://aiplatform.eu.rep.googleapis.com" } : {}),
 						},
 					})
 				} catch (error) {
@@ -193,7 +197,10 @@ export class GeminiHandler implements ApiHandler {
 				? "low"
 				: rawReasoningEffort
 		if (info.thinkingConfig?.supportsThinkingLevel) {
-			thinkingLevel = mapReasoningEffortToGeminiThinkingLevel(normalizedReasoningEffort)
+			thinkingLevel = mapReasoningEffortToGeminiThinkingLevel(
+				normalizedReasoningEffort,
+				info.reasoningEffortOptions?.includes("xhigh") ?? false,
+			)
 		}
 
 		// Set up base generation config

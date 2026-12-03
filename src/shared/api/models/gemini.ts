@@ -3,9 +3,44 @@ import { MODEL_CAPABILITIES } from "./capabilities"
 
 export type GeminiModelId = keyof typeof geminiModels
 
-export const geminiDefaultModelId: GeminiModelId = "gemini-4-argon"
+export const geminiDefaultModelId: GeminiModelId = "gemini-4-neon"
+
+// Gemini API and Vertex global standard rates match for these models.
+export const gemini4Models = {
+	"gemini-4-neon": {
+		...MODEL_CAPABILITIES["gemini-4-neon"],
+		supportsPromptCache: true,
+		supportsGlobalEndpoint: true,
+		inputPrice: 3,
+		outputPrice: 15,
+		cacheReadsPrice: 0.15,
+		cacheWritesPrice: 0,
+		description: "Google's Gemini 4 model for fast, complex software engineering and multimodal reasoning.",
+	},
+	"gemini-4-carbon": {
+		...MODEL_CAPABILITIES["gemini-4-carbon"],
+		supportsPromptCache: true,
+		supportsGlobalEndpoint: true,
+		inputPrice: 4,
+		outputPrice: 20,
+		cacheReadsPrice: 0.2,
+		cacheWritesPrice: 0,
+		description: "Google's Gemini 4 flagship for deep reasoning and long-horizon software engineering.",
+	},
+	"gemini-4-hydrogen": {
+		...MODEL_CAPABILITIES["gemini-4-hydrogen"],
+		supportsPromptCache: true,
+		supportsGlobalEndpoint: true,
+		inputPrice: 1.5,
+		outputPrice: 7.5,
+		cacheReadsPrice: 0.075,
+		cacheWritesPrice: 0,
+		description: "Google's fast, cost-efficient Gemini 4 model for everyday coding and tool use.",
+	},
+} as const satisfies Record<string, ModelInfo>
 
 export const geminiModels = {
+	...gemini4Models,
 	"gemini-3.1-pro-preview": {
 		...MODEL_CAPABILITIES["gemini-3.1-pro-preview"],
 		supportsPromptCache: true,
@@ -145,16 +180,6 @@ export const geminiModels = {
 			geminiThinkingLevel: "high" as const,
 			supportsThinkingLevel: true,
 		},
-	},
-	"gemini-4-argon": {
-		...MODEL_CAPABILITIES["gemini-4-argon"],
-		supportsPromptCache: true,
-		supportsGlobalEndpoint: true,
-		inputPrice: 2.0,
-		outputPrice: 10.0,
-		cacheReadsPrice: 0.1,
-		cacheWritesPrice: 0.0,
-		description: "Google's Gemini 4 Argon model for agentic workflows and multimodal reasoning.",
 	},
 	"gemini-2.5-pro": {
 		...MODEL_CAPABILITIES["gemini-2.5-pro"],

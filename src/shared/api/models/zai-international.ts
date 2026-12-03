@@ -6,6 +6,14 @@ export type internationalZAiModelId = keyof typeof internationalZAiModels
 export const internationalZAiDefaultModelId: internationalZAiModelId = "glm-5.2"
 
 export const internationalZAiModels = {
+	"glm-5.4": {
+		...MODEL_CAPABILITIES["glm-5.4"],
+		supportsPromptCache: true,
+		temperature: 1,
+		cacheReadsPrice: 0.26,
+		inputPrice: 1.4,
+		outputPrice: 4.4,
+	},
 	"glm-5.3-flash": {
 		...MODEL_CAPABILITIES["glm-5.3-flash"],
 		supportsPromptCache: true,

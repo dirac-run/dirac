@@ -7,6 +7,13 @@ export type ClaudeCodeModelId = keyof typeof claudeCodeModels
 export const claudeCodeDefaultModelId: ClaudeCodeModelId = "claude-sonnet-5"
 
 export const claudeCodeModels = {
+	"claude-fable-5-2": {
+		...anthropicModels["claude-fable-5-2"],
+		supportsImages: false,
+		supportsPromptCache: false,
+		supportsFastMode: false,
+		description: "Requires Claude Code 2.1.321 or later and an eligible paid plan or usage credits. Adaptive thinking is always on.",
+	},
 	"claude-sonnet-5-5": {
 		...anthropicModels["claude-sonnet-5-5"],
 		supportsImages: false,

@@ -23,6 +23,11 @@ const cases = [
 	{ id: "claude-haiku-5-5", budget: 0, effort: "none", thinking: { type: "disabled" }, expectedEffort: "medium" },
 	{ id: "claude-haiku-5-5", budget: 0, effort: "max", thinking: { type: "adaptive", display: "summarized" }, expectedEffort: "max" },
 	{ id: "claude-fable-5-1", budget: 0, effort: "none", thinking: { type: "adaptive", display: "summarized" }, expectedEffort: "high" },
+	{ id: "claude-fable-5-2", budget: undefined, effort: undefined, thinking: { type: "adaptive", display: "summarized" }, expectedEffort: "high" },
+	{ id: "claude-fable-5-2", budget: 0, effort: "none", thinking: { type: "adaptive", display: "summarized" }, expectedEffort: "high" },
+	{ id: "claude-fable-5-2", budget: 2_048, effort: "low", thinking: { type: "adaptive", display: "summarized" }, expectedEffort: "low" },
+	{ id: "claude-fable-5-2", budget: 0, effort: "xhigh", thinking: { type: "adaptive", display: "summarized" }, expectedEffort: "xhigh" },
+	{ id: "claude-fable-5-2", budget: 0, effort: "max", thinking: { type: "adaptive", display: "summarized" }, expectedEffort: "max" },
 ] as const
 
 describe("current Claude provider compatibility", () => {
@@ -64,7 +69,7 @@ describe("current Claude provider compatibility", () => {
 		})
 
 		it(`sends supported Bedrock Converse parameters for ${title}`, async () => {
-			if (scenario.id === "claude-fable-5-1") return // Bedrock requires an unsupported explicit data-retention opt-in.
+			if (scenario.id === "claude-fable-5-1") return // The older Fable version is not in the Bedrock catalog.
 			const id = `anthropic.${scenario.id}` as keyof typeof bedrockModels
 			const handler = new AwsBedrockHandler({ apiModelId: id, thinkingBudgetTokens: scenario.budget, reasoningEffort: scenario.effort })
 			sinon.stub(handler as any, "prepareConverseInputs").returns({ messagesWithCache: [], systemMessages: [], toolConfig: { tools: [], toolChoice: { auto: {} } } })
@@ -93,6 +98,15 @@ describe("current Claude provider compatibility", () => {
 		expect(create.firstCall.args[0].thinking).to.deep.equal({ type: "between_tools" })
 		expect(create.firstCall.args[0].tool_choice).to.deep.equal({ type: "auto" })
 	})
+
+	for (const effort of ["none", "low", "medium", "high", "xhigh", "max"]) {
+		it(`passes Fable 5.2 and validated ${effort} effort to Claude Code`, async () => {
+			const run = sinon.stub(claudeCodeRunner, "runClaudeCode").callsFake(emptyStream)
+			const handler = new ClaudeCodeHandler({ apiModelId: "claude-fable-5-2", reasoningEffort: effort })
+			await drain(handler.createMessage("system", [{ role: "user", content: "hello" }]))
+			expect(run.firstCall.args[0]).to.include({ modelId: "claude-fable-5-2", reasoningEffort: effort === "none" ? "high" : effort })
+		})
+	}
 
 	it("passes validated effort and the exact model ID to the Claude Code runner", async () => {
 		const run = sinon.stub(claudeCodeRunner, "runClaudeCode").callsFake(emptyStream)

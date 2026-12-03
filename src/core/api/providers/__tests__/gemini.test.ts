@@ -81,6 +81,27 @@ describe("GeminiHandler", () => {
 		requestArgs.config.should.have.property("maxOutputTokens", info.maxTokens)
 	})
 
+	for (const [modelId, reasoningEffort, expectedThinkingLevel] of [
+		["gemini-4-neon", undefined, "HIGH"],
+		["gemini-4-neon", "xhigh", "XHIGH"],
+		["gemini-4-hydrogen", "xhigh", "XHIGH"],
+		["gemini-4-carbon", undefined, "MEDIUM"],
+		["gemini-4-carbon", "xhigh", "HIGH"],
+	] as const) {
+		it(`sends ${modelId} with ${expectedThinkingLevel} thinking (${reasoningEffort ?? "default"} effort)`, async () => {
+			const handler = new GeminiHandler({ geminiApiKey: "test-api-key", apiModelId: modelId, reasoningEffort })
+			const generateContentStream = sinon.stub().resolves(createAsyncIterable())
+			sinon.stub(handler as any, "ensureClient").returns({ models: { generateContentStream } })
+
+			await handler.createMessage("system", [{ role: "user", content: "hi" }]).next()
+
+			const request = generateContentStream.firstCall.args[0]
+			expect(request.model).to.equal(modelId)
+			expect(request.config.maxOutputTokens).to.equal(65_536)
+			expect(request.config.thinkingConfig.thinkingLevel).to.equal(expectedThinkingLevel)
+		})
+	}
+
 	it("aborts a stalled generation request", async () => {
 		const handler = new GeminiHandler({ geminiApiKey: "test-api-key" })
 		let requestSignal: AbortSignal | undefined
@@ -1052,15 +1073,15 @@ describe("GeminiHandler", () => {
 		})
 
 		it("should fall back to default model when apiModelId is not in geminiModels", () => {
-			const handler = new GeminiHandler({ geminiApiKey: "test-api-key", apiModelId: "nonexistent-model" })
+			const handler = new GeminiHandler({ geminiApiKey: "test-api-key", apiModelId: "gemini-4-argon" })
 			const result = handler.getModel()
-			result.id.should.equal("gemini-4-argon")
+			result.id.should.equal("gemini-4-neon")
 		})
 
 		it("should fall back to default model when apiModelId is not set", () => {
 			const handler = new GeminiHandler({ geminiApiKey: "test-api-key" })
 			const result = handler.getModel()
-			result.id.should.equal("gemini-4-argon")
+			result.id.should.equal("gemini-4-neon")
 		})
 	})
 })

@@ -36,6 +36,8 @@ Use Vertex AI by setting the following environment variables. When `GOOGLE_CLOUD
 - `GOOGLE_CLOUD_PROJECT` or `GCP_PROJECT` — Your Google Cloud project ID.
 - `GOOGLE_CLOUD_LOCATION` or `GOOGLE_CLOUD_REGION` — The region for Vertex AI (e.g. `us-central1`).
 
+Gemini 4 Neon (the default), Carbon, and Hydrogen require `global`, `us`, or `eu`. Set your Vertex location to one of those endpoints, or choose a model available in your existing region. Dirac does not change your configured location.
+
 ### Authentication
 
 Dirac uses the default Google Cloud authentication chain. Ensure you have authenticated using the Google Cloud CLI:
