@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "version": "0.6.4",
+  "kind": "patch",
+  "announce": true,
+  "sourceTag": "v0.6.3",
+  "analyzedCommit": "4361fcdabd9a781ef032bf461464e94ff5d56597",
+  "headline": "Updates and improvements",
+  "highlights": [
+    {
+      "id": "feat-4361fcda",
+      "title": "add Neon, fable 5.2, glm 5.4, update vertex providers",
+      "category": "feat",
+      "evidence": [
+        "4361fcdabd9a781ef032bf461464e94ff5d56597"
+      ]
+    },
+    {
+      "id": "fix-8067cf50",
+      "title": "crash fix when /help crashes",
+      "category": "fix",
+      "evidence": [
+        "8067cf507fc6bb71af3cd4a440333ed0f36723ee"
+      ]
+    },
+    {
+      "id": "fix-0eb33a74",
+      "title": "prevent unbounded parent sleep on unanswered tasklet requests",
+      "category": "fix",
+      "evidence": [
+        "0eb33a74431071e5152260177cf4bf20dbcfda08"
+      ]
+    }
+  ]
+}
