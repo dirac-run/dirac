@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "version": "0.6.5",
+  "kind": "patch",
+  "announce": true,
+  "sourceTag": "v0.6.4",
+  "analyzedCommit": "39aa8b12b499d110f8e0af035e69077a66da4e43",
+  "headline": "Updates and improvements",
+  "highlights": [
+    {
+      "id": "fix-39aa8b12",
+      "title": "fix model selection and fast mode controls",
+      "category": "fix",
+      "evidence": [
+        "39aa8b12b499d110f8e0af035e69077a66da4e43"
+      ]
+    }
+  ]
+}
