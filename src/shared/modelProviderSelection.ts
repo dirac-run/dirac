@@ -38,6 +38,17 @@ const PROVIDER_MODEL_INFO_FIELD_SUFFIX: Partial<Record<ApiProvider, string>> = {
 	"vercel-ai-gateway": "VercelAiGateway",
 }
 
+export function inferenceSpeedResetForSelection(
+	selection: Pick<ModelProviderSelection, "provider" | "modelId">,
+	inferenceSpeed?: InferenceSpeed,
+): "default" | undefined {
+	if (
+		(inferenceSpeed === "fast" && !modelSupportsInferenceSpeed(selection.provider, selection.modelId)) ||
+		(inferenceSpeed === "standard" && !providerSupportsInferenceSpeed(selection.provider))
+	) return "default"
+	return undefined
+}
+
 /**
  * Projects a secret-free provider/model selection into the existing mode-based
  * handler configuration fields. The returned object never contains credentials.
@@ -56,12 +67,8 @@ export function modelProviderSelectionUpdates(
 		[`${prefix}ThinkingBudgetTokens`]: selection.thinkingBudgetTokens,
 		[`gemini${mode === "plan" ? "Plan" : "Act"}ModeThinkingLevel`]: selection.geminiThinkingLevel,
 	}
-	if (
-		(inferenceSpeed === "fast" && !modelSupportsInferenceSpeed(selection.provider, selection.modelId)) ||
-		(inferenceSpeed === "standard" && !providerSupportsInferenceSpeed(selection.provider))
-	) {
-		updates[`${prefix}InferenceSpeed`] = "default"
-	}
+	const speedReset = inferenceSpeedResetForSelection(selection, inferenceSpeed)
+	if (speedReset) updates[`${prefix}InferenceSpeed`] = speedReset
 
 	const modelFieldSuffix = PROVIDER_MODEL_FIELD_SUFFIX[selection.provider]
 	if (modelFieldSuffix) {

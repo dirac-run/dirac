@@ -73,7 +73,7 @@ export interface ComposerActions {
 	) => void
 	toggleMode: () => void
 	toggleAutoApproveAll: () => void
-	enableFastMode: () => void
+	toggleFastMode: () => void
 	toggleQuietMode: () => void
 	showAgentSnapshot: () => void
 }
@@ -481,7 +481,7 @@ export function useComposer({
 		insertTextAtCursor,
 		toggleMode: () => actionsRef.current.toggleMode(),
 		toggleAutoApproveAll: () => actionsRef.current.toggleAutoApproveAll(),
-		enableFastMode: () => actionsRef.current.enableFastMode(),
+		toggleFastMode: () => actionsRef.current.toggleFastMode(),
 		toggleQuietMode: () => actionsRef.current.toggleQuietMode(),
 		handleSubmit: (text, images) => actionsRef.current.handleSubmit(text, images),
 		handleExit: () => actionsRef.current.handleExit(),

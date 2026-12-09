@@ -12,13 +12,14 @@ import {
 	type SecretKey,
 	type SettingsKey,
 } from "@shared/storage"
-import { applyApiConfigurationTransaction, applyProviderSetupTransaction } from "@/core/controller/models/apiConfigurationTransaction"
+import { applyProviderSetupTransaction } from "@/core/controller/models/apiConfigurationTransaction"
 import type { Controller } from "@/core/controller"
 import { refreshOpenRouterModels } from "@/core/controller/models/refreshOpenRouterModels"
 import { getHuggingFaceModels } from "@/core/controller/models/refreshHuggingFaceModels"
 import { refreshVercelAiGatewayModels } from "@/core/controller/models/refreshVercelAiGatewayModels"
 import { StateManager } from "@/core/storage/StateManager"
 import type { BedrockConfig } from "../components/BedrockSetup"
+import { applyCliModelConfiguration } from "./model-configuration"
 import { getDefaultModelId, getModelList } from "./model-metadata"
 
 /**
@@ -154,19 +155,12 @@ export async function applyProviderConfig(options: ApplyProviderConfigOptions): 
 
 	Object.assign(config, buildProviderSetupPatch({ providerId, apiKey, baseUrl, azureApiVersion }))
 
-	const candidateConfiguration = { ...stateManager.getApiConfiguration(), ...config }
-	if (controller) {
-		await applyApiConfigurationTransaction(
-			controller,
-			candidateConfiguration,
-			async () => persistProviderConfigurationWithRollback(stateManager, config),
-			undefined,
-			config,
-		)
-		await controller.postStateToWebview()
-	} else {
-		await persistProviderConfigurationWithRollback(stateManager, config)
-	}
+	const provider = providerId as ApiProvider
+	await applyCliModelConfiguration(controller, config, {
+		act: { provider, modelId: finalActModelId },
+		plan: { provider, modelId: finalPlanModelId },
+	}, (patch) => persistProviderConfigurationWithRollback(stateManager, patch))
+	await controller?.postStateToWebview()
 }
 
 export interface ConfigureApiKeyProviderOptions {
@@ -275,19 +269,11 @@ export async function applyBedrockConfig(options: ApplyBedrockConfigOptions): Pr
 	}
 
 
-	const candidateConfiguration = { ...stateManager.getApiConfiguration(), ...config }
-	if (controller) {
-		await applyApiConfigurationTransaction(
-			controller,
-			candidateConfiguration,
-			async () => persistProviderConfigurationWithRollback(stateManager, config),
-			undefined,
-			config,
-		)
-		await controller.postStateToWebview()
-	} else {
-		await persistProviderConfigurationWithRollback(stateManager, config)
-	}
+	await applyCliModelConfiguration(controller, config, {
+		act: { provider: "bedrock", modelId: finalActModelId },
+		plan: { provider: "bedrock", modelId: finalPlanModelId },
+	}, (patch) => persistProviderConfigurationWithRollback(stateManager, patch))
+	await controller?.postStateToWebview()
 }
 
 export type SaveProviderSetupOptions = Omit<ApplyProviderConfigOptions, "modelId"> & {

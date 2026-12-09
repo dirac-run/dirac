@@ -123,7 +123,7 @@ export const CLI_ONLY_COMMANDS: SlashCommand[] = [
 	},
 	{
 		name: "fast",
-		description: "Enable Fast Mode for the current provider and model",
+		description: "Toggle Fast Mode for the current provider and model",
 		section: "default",
 		cliCompatible: true,
 	},

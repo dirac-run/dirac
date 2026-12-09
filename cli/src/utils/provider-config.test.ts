@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const stateManager = {
 	getGlobalSettingsKey: vi.fn(),
 	getSystemDefaultSettingsKey: vi.fn(),
+	hasSessionOverride: vi.fn((_key: string) => false),
+	setSessionOverride: vi.fn(),
 	setGlobalState: vi.fn(),
 	getApiConfiguration: vi.fn(),
 	getSecretKey: vi.fn(),
@@ -70,6 +72,7 @@ const { applyBedrockConfig, applyProviderConfig, saveProviderSetup, saveBedrockS
 function createController(task?: any) {
 	return {
 		task,
+		stateManager,
 		postStateToWebview: vi.fn().mockResolvedValue(undefined),
 	} as any
 }
@@ -185,6 +188,7 @@ describe("provider configuration transactions", () => {
 	it("validates the active Task candidate before provider fields are written", async () => {
 		const invalidCandidate = new Error("invalid candidate")
 		const task = {
+			getWorkingConfiguration: () => ({ apiConfiguration: stateManager.getApiConfiguration() }),
 			applyWorkingConfigurationUpdate: vi.fn().mockRejectedValue(invalidCandidate),
 		}
 		const controller = createController(task)
@@ -204,6 +208,7 @@ describe("provider configuration transactions", () => {
 		let taskRevision = 7
 		stateManager.flushPendingState.mockRejectedValueOnce(flushError).mockResolvedValueOnce(undefined)
 		const task = {
+			getWorkingConfiguration: () => ({ apiConfiguration: stateManager.getApiConfiguration() }),
 			applyWorkingConfigurationUpdate: vi.fn(async (_patch, beforeCommit) => {
 				await beforeCommit()
 				taskRevision += 1
@@ -236,6 +241,7 @@ describe("provider configuration transactions", () => {
 
 	it("commits and publishes provider configuration after a successful flush", async () => {
 		const task = {
+			getWorkingConfiguration: () => ({ apiConfiguration: stateManager.getApiConfiguration() }),
 			applyWorkingConfigurationUpdate: vi.fn(async (_patch, beforeCommit) => {
 				await beforeCommit()
 			}),
@@ -254,6 +260,7 @@ describe("provider configuration transactions", () => {
 		const flushError = new Error("bedrock flush failed")
 		stateManager.flushPendingState.mockRejectedValueOnce(flushError).mockResolvedValueOnce(undefined)
 		const task = {
+			getWorkingConfiguration: () => ({ apiConfiguration: stateManager.getApiConfiguration() }),
 			applyWorkingConfigurationUpdate: vi.fn(async (_patch, beforeCommit) => {
 				await beforeCommit()
 			}),
@@ -277,6 +284,27 @@ describe("provider configuration transactions", () => {
 		expect(stateManager.setApiConfiguration).toHaveBeenCalledTimes(2)
 		expect(stateManager.flushPendingState).toHaveBeenCalledTimes(2)
 		expect(controller.postStateToWebview).not.toHaveBeenCalled()
+	})
+
+	it("resets incompatible speed independently in saved defaults, session overrides and the active task", async () => {
+		stateManager.getSystemDefaultSettingsKey.mockImplementation(key => key === "actModeInferenceSpeed" ? "fast" : "default")
+		stateManager.getApiConfiguration.mockReturnValue({ actModeInferenceSpeed: "default", planModeInferenceSpeed: "fast" })
+		stateManager.hasSessionOverride.mockImplementation(key => key === "planModeInferenceSpeed")
+		const task = {
+			getWorkingConfiguration: () => ({ apiConfiguration: { actModeInferenceSpeed: "fast", planModeInferenceSpeed: "fast" } }),
+			applyWorkingConfigurationUpdate: vi.fn(async (_patch, beforeCommit) => beforeCommit()),
+		}
+		try {
+			await applyProviderConfig({ providerId: "openai", modelId: "model", controller: createController(task) })
+			expect(stateManager.setApiConfiguration.mock.calls[0][0]).toMatchObject({ actModeInferenceSpeed: "default" })
+			expect(stateManager.setApiConfiguration.mock.calls[0][0]).not.toHaveProperty("planModeInferenceSpeed")
+			expect(stateManager.setSessionOverride.mock.calls).toEqual([["planModeInferenceSpeed", "default"]])
+			expect(task.applyWorkingConfigurationUpdate.mock.calls[0][0]).toMatchObject({
+				apiConfiguration: { actModeInferenceSpeed: "default", planModeInferenceSpeed: "default" },
+			})
+		} finally {
+			stateManager.hasSessionOverride.mockReturnValue(false)
+		}
 	})
 
 	it("preserves the no-controller persistence and flush behavior", async () => {

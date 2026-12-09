@@ -240,6 +240,10 @@ and `rows`, and repeated keypresses use `count`. `startSession` also accepts
 or `long-plan` / `markdown-plan` / `markdown-response` / `create-file` / `edit-file` / `tasklets`
 / `mode-question` / `mode-plan` / `mode-stream`).
 
+## Interactive model and provider switching
+
+After a fresh CLI build, run `node --test tests/e2e/cli/model-switch.test.mjs`. The PTY checks `/models` over startup overrides, `/fast` toggling, and `/providers` switching away from Fast mode. Isolated Anthropic and OpenAI-compatible loopback endpoints verify the next request uses the selected model and reasoning effort without using real API credentials.
+
 ## Vim prompt editing regressions (#92)
 
 `node --test tests/e2e/cli/vim-input.test.mjs` checks modal editing against the built CLI at baseline, screen-fit (80×24), and narrow sizes. It covers the persisted Terminal setting, `Esc`/`i`, counts, deletion/change, painted cursor, CRLF/Unicode paste in INSERT, raw Backspace/Delete/Home/End, undo/redo, resizing, slash-menu cancellation, and follow-up submission. The JavaScript `startSession` API accepts `vimMode: true` to seed only this preference in the isolated fixture configuration; it is false by default. Pasting in NORMAL is interpreted as Vim keystrokes, so paste drafts in INSERT. No live credentials are used.

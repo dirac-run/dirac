@@ -37,7 +37,7 @@ export interface LocalSlashCommandContext {
 	resetInputLine: () => void
 	clearViewAndResetTask: () => void
 	handleExit: () => void
-	enableFastMode: () => void
+	toggleFastMode: () => void
 	toggleQuietMode: () => void
 	showAgentSnapshot: () => void
 }
@@ -82,8 +82,8 @@ const LOCAL_SLASH_COMMANDS: Record<string, LocalSlashCommandHandler> = {
 		toggleQuietMode()
 		resetInputLine()
 	},
-	fast: ({ enableFastMode, resetInputLine }) => {
-		enableFastMode()
+	fast: ({ toggleFastMode, resetInputLine }) => {
+		toggleFastMode()
 		resetInputLine()
 	},
 	providers: openPanel({ type: CliPanelType.SETTINGS, initialMode: "provider-picker" }),

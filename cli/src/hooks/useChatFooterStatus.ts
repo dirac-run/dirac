@@ -1,8 +1,9 @@
-import { modelSupportsInferenceSpeed, type ApiProvider, type ModelInfo } from "@shared/api"
+import { modelSupportsInferenceSpeed, type ModelInfo } from "@shared/api"
 import { DiracMessageType, TaskStatus, type ExtensionState } from "@shared/ExtensionMessage"
 import { getApiMetrics, getLastApiReqTotalTokens } from "@shared/getApiMetrics"
 import { getProviderDefaultModelId, getProviderModelIdKey, getProviderModelInfoKey } from "@shared/storage"
 import type { Mode } from "@shared/storage/types"
+import type { Controller } from "@/core/controller"
 import { StateManager } from "@/core/storage/StateManager"
 import { useEffect, useMemo, useState } from "react"
 import { providerModels } from "../utils/model-metadata"
@@ -11,7 +12,7 @@ import { getGitBranch, getGitDiffStats, type GitDiffStats } from "../utils/git"
 const DEFAULT_CONTEXT_WINDOW = 200000
 
 interface UseChatFooterStatusProps {
-	ctrl: any
+	ctrl?: Controller | null
 	mode: Mode
 	taskState: Partial<ExtensionState>
 }
@@ -31,53 +32,13 @@ interface ChatFooterStatus {
 }
 
 export function useChatFooterStatus({ ctrl, mode, taskState }: UseChatFooterStatusProps): ChatFooterStatus {
-	const provider = useMemo(() => {
-		const providerKey = mode === "act" ? "actModeApiProvider" : "planModeApiProvider"
-		const stateManagerValue = StateManager.get().getGlobalSettingsKey(providerKey) as string
-		if (stateManagerValue) {
-			return stateManagerValue
-		}
-		const configValue = (taskState.apiConfiguration as any)?.[providerKey] as string | undefined
-		if (configValue !== undefined) {
-			return configValue
-		}
-		return (StateManager.get().getGlobalSettingsKey(providerKey) as string) || ""
-	}, [mode, taskState.apiConfiguration])
+	const configuration = ctrl?.task?.getWorkingConfiguration().apiConfiguration ?? taskState.apiConfiguration ?? StateManager.get().getApiConfiguration()
+	const provider = configuration[`${mode}ModeApiProvider`]
+	const modelId = provider ? configuration[getProviderModelIdKey(provider, mode)] ?? getProviderDefaultModelId(provider) ?? "" : ""
+	const inferenceSpeed = configuration[`${mode}ModeInferenceSpeed`]
+	const fastModeEnabled = inferenceSpeed === "fast" && !!provider && modelSupportsInferenceSpeed(provider, modelId)
 
-	const modelId = useMemo(() => {
-		if (!provider) return ""
-		const modelKey = getProviderModelIdKey(provider as ApiProvider, mode)
-		const stateManagerValue = StateManager.get().getGlobalSettingsKey(modelKey) as string
-		if (stateManagerValue) {
-			return stateManagerValue
-		}
-		const configValue = (taskState.apiConfiguration as any)?.[modelKey] as string | undefined
-		if (configValue !== undefined) {
-			return configValue
-		}
-		return (
-			(StateManager.get().getGlobalSettingsKey(modelKey) as string) ||
-			getProviderDefaultModelId(provider as ApiProvider) ||
-			""
-		)
-	}, [mode, provider, taskState.apiConfiguration])
-
-	const inferenceSpeed = useMemo(() => {
-		const inferenceSpeedKey = mode === "act" ? "actModeInferenceSpeed" : "planModeInferenceSpeed"
-		const configValue = (taskState.apiConfiguration as any)?.[inferenceSpeedKey]
-		if (configValue !== undefined) return configValue
-		return StateManager.get().getGlobalSettingsKey(inferenceSpeedKey) ?? "default"
-	}, [mode, taskState.apiConfiguration])
-	const fastModeEnabled =
-		inferenceSpeed === "fast" &&
-		!!provider &&
-		!!modelId &&
-		modelSupportsInferenceSpeed(provider as ApiProvider, modelId)
-
-	const workspacePath = useMemo(() => {
-		const root = ctrl?.getWorkspaceManagerSync?.()?.getPrimaryRoot?.()
-		return root?.path ?? process.cwd()
-	}, [ctrl])
+	const workspacePath = ctrl?.task?.cwd ?? process.cwd()
 
 	const [gitBranch, setGitBranch] = useState<string | null>(null)
 	const [gitDiffStats, setGitDiffStats] = useState<GitDiffStats | null>(null)
@@ -107,26 +68,22 @@ export function useChatFooterStatus({ ctrl, mode, taskState }: UseChatFooterStat
 			}
 		}
 
-		const modelInfoKey = getProviderModelInfoKey(provider as ApiProvider, mode)
+		const modelInfoKey = provider && getProviderModelInfoKey(provider, mode)
 		if (modelInfoKey) {
-			const stateManagerModelInfo = StateManager.get().getGlobalSettingsKey(modelInfoKey) as ModelInfo | undefined
-			if (stateManagerModelInfo?.contextWindow) return stateManagerModelInfo.contextWindow
-			const configModelInfo = (taskState.apiConfiguration as Record<string, unknown> | undefined)?.[modelInfoKey] as
-				| ModelInfo
-				| undefined
+			const configModelInfo = (configuration as Record<string, unknown>)[modelInfoKey] as ModelInfo | undefined
 			if (configModelInfo?.contextWindow) return configModelInfo.contextWindow
 		}
 
-		const providerData = providerModels[provider]
+		const providerData = provider && providerModels[provider]
 		if (providerData && modelId in providerData.models) {
 			const modelInfo = providerData.models[modelId] as ModelInfo
 			if (modelInfo?.contextWindow) return modelInfo.contextWindow
 		}
 		return DEFAULT_CONTEXT_WINDOW
-	}, [provider, modelId, mode, taskState.apiConfiguration, taskState.diracMessages])
+	}, [configuration, provider, modelId, mode, taskState.diracMessages])
 
 	return {
-		provider,
+		provider: provider ?? "",
 		modelId,
 		fastModeEnabled,
 		lastApiReqTotalTokens,

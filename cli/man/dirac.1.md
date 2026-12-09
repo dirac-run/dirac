@@ -322,6 +322,12 @@ dirac auth --provider openai --apikey "$OPENAI_API_KEY" --modelid gpt-4o --baseu
 
 Interactive setup masks keys in terminal output. Quick setup validates the provider and required values instead of falling back silently.
 
+# CHANGING MODELS AND INFERENCE SPEED
+
+Use **/models** to select a provider, model, and reasoning effort for the current mode. **Save selection** updates the running session and saves the selection for future launches. **/providers** switches between configured providers. Inference speed resets to Default when the new selection does not support the current speed.
+
+**/fast** toggles Fast mode on supported models for this session only. Turning it off returns inference speed to Default.
+
 # VIM PROMPT EDITING
 
 Enable **Vim prompt editing** in **/settings → Terminal**, or search settings for **vim**. It is disabled by default, saved across launches, and applies immediately. The footer shows **INSERT** or **NORMAL**. New drafts start in INSERT; **Esc** enters NORMAL; **i**, **a**, **I**, and **A** return to INSERT. Enter submits in either mode.

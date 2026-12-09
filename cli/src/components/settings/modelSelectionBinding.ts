@@ -3,7 +3,7 @@ import { getProviderModelIdKey, getProviderModelInfoKey } from "@shared/storage/
 import type { Mode } from "@shared/storage/types"
 import { modelProviderSelectionUpdates } from "@shared/modelProviderSelection"
 import type { DeepReadonly } from "@/core/task/runtime/TaskWorkingConfiguration"
-import { applyApiConfigurationTransaction } from "@/core/controller/models/apiConfigurationTransaction"
+import { applyCliModelConfiguration } from "../../utils/model-configuration"
 import type { Controller } from "@/core/controller"
 import { StateManager } from "@/core/storage/StateManager"
 import type { Settings } from "@shared/storage/state-keys"
@@ -34,20 +34,20 @@ export function readModeSelection(input: DeepReadonly<ApiConfiguration>, mode: M
 export async function saveApplicationModelSelection(target: Mode | "utility", selection: ModelProviderSelection, separate: boolean, controller?: Controller): Promise<void> {
 	if (!selection.modelId.trim() || selection.modelId === "__custom__") throw new Error("Enter a model ID")
 	const state = StateManager.get()
-	const patch = target === "utility" ? { utilityModelSelection: selection } : Object.assign({},
-		... (separate ? [target] : ["plan", "act"] as Mode[]).map((mode) => modelProviderSelectionUpdates(mode, selection,
-			(controller?.task?.getWorkingConfiguration().apiConfiguration ?? state.getApiConfiguration())[mode === "plan" ? "planModeInferenceSpeed" : "actModeInferenceSpeed"])),
-	)
-	const previous = Object.fromEntries(Object.keys(patch).map((key) => [key, structuredClone(state.getSystemDefaultSettingsKey(key as keyof Settings))]))
-	const persist = async () => {
+	const persist = async (patch: Partial<Settings>) => {
+		const previous = Object.fromEntries(Object.keys(patch).map((key) => [key, structuredClone(state.getSystemDefaultSettingsKey(key as keyof Settings))]))
 		try { state.setGlobalStateBatch(patch); await state.flushPendingState() }
 		catch (error) { state.setGlobalStateBatch(previous); await state.flushPendingState(); throw error }
 	}
 	if (target === "utility") {
-		if (controller?.task) await controller.task.applyWorkingConfigurationUpdate({ settings: patch }, persist)
-		else await persist()
+		const patch = { utilityModelSelection: selection }
+		if (controller?.task) await controller.task.applyWorkingConfigurationUpdate({ settings: patch }, () => persist(patch))
+		else await persist(patch)
 	} else {
-		await applyApiConfigurationTransaction(controller ?? { stateManager: state }, { ...state.getApiConfiguration(), ...patch }, persist, undefined, patch)
+		const modes: Mode[] = separate ? [target] : ["plan", "act"]
+		const patch = Object.assign({}, ...modes.map((mode) => modelProviderSelectionUpdates(mode, selection)))
+		const selections = Object.fromEntries(modes.map((mode) => [mode, selection]))
+		await applyCliModelConfiguration(controller ?? { stateManager: state }, patch, selections, persist)
 	}
 	await controller?.postStateToWebview()
 }

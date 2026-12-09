@@ -50,7 +50,7 @@ interface UseChatInputHandlerProps {
 	insertTextAtCursor: (text: string) => void
 	toggleMode: () => void
 	toggleAutoApproveAll: () => void
-	enableFastMode: () => void
+	toggleFastMode: () => void
 	toggleQuietMode: () => void
 	showAgentSnapshot: () => void
 	handleSubmit: (text: string, images: string[]) => void
@@ -124,7 +124,7 @@ export function useChatInputHandler({
 	insertTextAtCursor,
 	toggleMode,
 	toggleAutoApproveAll,
-	enableFastMode,
+	toggleFastMode,
 	toggleQuietMode,
 	showAgentSnapshot,
 	handleSubmit,
@@ -190,7 +190,7 @@ export function useChatInputHandler({
 			resetInputLine: resetInput,
 			clearViewAndResetTask,
 			handleExit,
-			enableFastMode,
+			toggleFastMode,
 			toggleQuietMode,
 			showAgentSnapshot,
 		}

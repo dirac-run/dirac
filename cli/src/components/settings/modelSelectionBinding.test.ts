@@ -3,7 +3,7 @@ import type { ApiConfiguration, ModelProviderSelection } from "@shared/api"
 import { readModeSelection, saveApplicationModelSelection } from "./modelSelectionBinding"
 
 const mocks = vi.hoisted(() => ({
-	state: { getSystemDefaultSettingsKey: vi.fn(), getApiConfiguration: vi.fn(), setGlobalStateBatch: vi.fn(), flushPendingState: vi.fn() },
+	state: { getSystemDefaultSettingsKey: vi.fn(), getApiConfiguration: vi.fn(), setGlobalStateBatch: vi.fn(), flushPendingState: vi.fn(), hasSessionOverride: vi.fn(() => false) },
 	transaction: vi.fn(async (_controller: unknown, _configuration: unknown, persist: () => Promise<void>) => persist()),
 }))
 vi.mock("@/core/storage/StateManager", () => ({ StateManager: { get: () => mocks.state } }))

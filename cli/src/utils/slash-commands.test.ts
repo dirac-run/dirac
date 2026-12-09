@@ -14,7 +14,7 @@ function localCommandContext(): LocalSlashCommandContext {
 		resetInputLine: vi.fn(),
 		clearViewAndResetTask: vi.fn(),
 		handleExit: vi.fn(),
-		enableFastMode: vi.fn(),
+		toggleFastMode: vi.fn(),
 		toggleQuietMode: vi.fn(),
 		showAgentSnapshot: vi.fn(),
 	}
@@ -36,11 +36,11 @@ describe("executeLocalSlashCommand", () => {
 		expect(context.resetInputLine).toHaveBeenCalledOnce()
 	})
 
-	it("enables Fast Mode and clears the input for /fast", () => {
+	it("toggles Fast Mode and clears the input for /fast", () => {
 		const context = localCommandContext()
 
 		expect(executeLocalSlashCommand("fast", context)).toBe(true)
-		expect(context.enableFastMode).toHaveBeenCalledOnce()
+		expect(context.toggleFastMode).toHaveBeenCalledOnce()
 		expect(context.resetInputLine).toHaveBeenCalledOnce()
 	})
 

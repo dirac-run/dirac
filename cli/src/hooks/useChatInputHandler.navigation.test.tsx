@@ -119,7 +119,7 @@ function createInputProps(overrides: Partial<ChatInputProps> = {}): ChatInputPro
 		insertTextAtCursor: vi.fn(),
 		toggleMode: vi.fn(),
 		toggleAutoApproveAll: vi.fn(),
-		enableFastMode: vi.fn(),
+		toggleFastMode: vi.fn(),
 		toggleQuietMode: vi.fn(),
 		showAgentSnapshot: vi.fn(),
 		handleSubmit: vi.fn(),

@@ -42,7 +42,8 @@ import { theme } from "../constants/theme"
  */
 
 import path from "node:path"
-import { type ApiProvider, modelSupportsInferenceSpeed } from "@shared/api"
+import { modelSupportsInferenceSpeed } from "@shared/api"
+import { getProviderModelIdKey } from "@shared/storage/provider-keys"
 import { DiracMessageType, isFinalStatus, TaskStatus, UIActionButtonType } from "@shared/ExtensionMessage"
 import type { Settings } from "@shared/storage/state-keys"
 import type { Mode } from "@shared/storage/types"
@@ -149,7 +150,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 		handleButtonAction: () => { },
 		toggleMode: () => { },
 		toggleAutoApproveAll: () => { },
-		enableFastMode: () => { },
+		toggleFastMode: () => { },
 		toggleQuietMode: () => { },
 		showAgentSnapshot: () => { },
 	})
@@ -281,47 +282,38 @@ export const ChatView: React.FC<ChatViewProps> = ({
 		[onError, setLastError],
 	)
 
-	const enableFastMode = useCallback(async () => {
-		const provider = footerStatus.provider as ApiProvider
-		const modelId = footerStatus.modelId
-		if (!provider || !modelId || !modelSupportsInferenceSpeed(provider, modelId)) {
-			setLastError(
-				`No Fast Mode configuration is available for the current provider/model (${provider || "unconfigured"}:${modelId || "unconfigured"}).`,
-			)
-			return
-		}
+	const fastModeToggleQueue = useRef(Promise.resolve())
+	const toggleFastMode = useCallback(() => {
+		const toggle = async () => {
+			const stateManager = StateManager.get()
+			const working = ctrl?.task?.getWorkingConfiguration()
+			const configuration = working?.apiConfiguration ?? stateManager.getApiConfiguration()
+			const nextSpeed = configuration[`${mode}ModeInferenceSpeed`] === "fast" ? "default" : "fast"
+			const provider = configuration[`${mode}ModeApiProvider`]
+			const modelId = provider && configuration[getProviderModelIdKey(provider, mode)]
+			if (nextSpeed === "fast" && (!provider || !modelId || !modelSupportsInferenceSpeed(provider, modelId))) {
+				setLastError(
+					`No Fast Mode configuration is available for the current provider/model (${provider || "unconfigured"}:${modelId || "unconfigured"}).`,
+				)
+				return
+			}
 
-		setLastError(null)
-		const stateManager = StateManager.get()
-		const targetModes = taskState.planActSeparateModelsSetting ? [mode] : (["plan", "act"] as const)
-		const settings: Partial<Settings> = {}
-		for (const targetMode of targetModes) {
-			const speedKey = targetMode === "act" ? "actModeInferenceSpeed" : "planModeInferenceSpeed"
-			settings[speedKey] = "fast"
-		}
-		const installSessionOverrides = () => {
-			for (const targetMode of targetModes) {
-				const speedKey = targetMode === "act" ? "actModeInferenceSpeed" : "planModeInferenceSpeed"
-				stateManager.setSessionOverride(speedKey, "fast")
+			setLastError(null)
+			const separate = working?.settings.planActSeparateModelsSetting ?? stateManager.getGlobalSettingsKey("planActSeparateModelsSetting")
+			const targetModes = separate ? [mode] : (["plan", "act"] as const)
+			const settings: Partial<Settings> = {}
+			for (const targetMode of targetModes) settings[`${targetMode}ModeInferenceSpeed`] = nextSpeed
+			try {
+				await commitInteractiveSetting(ctrl, { settings }, () => {
+					for (const targetMode of targetModes) stateManager.setSessionOverride(`${targetMode}ModeInferenceSpeed`, nextSpeed)
+				})
+			} catch (error) {
+				reportInteractionError("Failed to change Fast Mode", error)
 			}
 		}
-
-		try {
-			if (ctrl?.task) await ctrl.task.applyWorkingConfigurationUpdate({ settings }, installSessionOverrides)
-			else installSessionOverrides()
-			await ctrl?.postStateToWebview()
-		} catch (error) {
-			reportInteractionError("Failed to enable Fast Mode", error)
-		}
-	}, [
-		ctrl,
-		footerStatus.modelId,
-		footerStatus.provider,
-		mode,
-		reportInteractionError,
-		setLastError,
-		taskState.planActSeparateModelsSetting,
-	])
+		fastModeToggleQueue.current = fastModeToggleQueue.current.then(toggle)
+		return fastModeToggleQueue.current
+	}, [ctrl, mode, reportInteractionError, setLastError])
 
 	const { isProcessing, setIsProcessing, isExiting, handleCancel, handleExit, clearViewAndResetTask } = useChatTask({
 		ctrl,
@@ -980,7 +972,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 		clearViewAndResetTask,
 		handleButtonAction,
 		toggleMode,
-		enableFastMode,
+		toggleFastMode,
 		toggleAutoApproveAll,
 		toggleQuietMode,
 		showAgentSnapshot,
