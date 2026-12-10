@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "version": "0.6.6",
+  "kind": "patch",
+  "announce": true,
+  "sourceTag": "v0.6.5",
+  "analyzedCommit": "65932608bba33075efd9da22abff3a147bae7eea",
+  "headline": "Updates and improvements",
+  "highlights": [
+    {
+      "id": "fix-19b36b93",
+      "title": "subscribe to addToInput so 'Add to Dirac' fills the chat input",
+      "category": "fix",
+      "evidence": [
+        "19b36b93e0a900b04db0ad91cd256d61a506b51a"
+      ]
+    }
+  ]
+}
