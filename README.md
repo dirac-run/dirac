@@ -27,6 +27,15 @@ Start an interactive CLI session with `/goal <objective>`. Dirac can keep workin
 </details>
 
 <details>
+<summary><strong>Explore and design systems on an architecture board</strong></summary>
+
+Ask Dirac to explain a codebase, sketch a design, or compare architectural changes on an interactive board in VS Code. Explore components and relationships, follow links to source code, and leave feedback to refine the diagram. Saved versions support side-by-side comparisons, and PNG export makes diagrams easy to share.
+
+![Dirac's architecture visualized on its interactive architecture board](assets/media/diagram.png)
+
+</details>
+
+<details>
 <summary><strong>Delegate work without stopping the main task</strong></summary>
 
 Dirac can send a subagent to investigate a failing test and keep working on the implementation. Each subagent starts with its own assignment and shares the workspace. Agents can message each other directly or publish findings to a shared journal. The main agent can guide or interrupt an assignment, then resume its saved conversation for a follow-up.
