@@ -1,6 +1,7 @@
 import { Mode } from "@shared/ExtensionMessage"
 import React, { useEffect, useMemo } from "react"
 import { useMount } from "react-use"
+import { useShallow } from "zustand/react/shallow"
 import { useAppStore } from "@/app/store/appStore"
 import { useShowNavbar } from "@/context/PlatformContext"
 import { useTaskStore } from "@/entities/task/store/taskStore"
@@ -8,9 +9,10 @@ import { useChatStore } from "@/features/chat/store/chatStore"
 import { normalizeApiConfiguration } from "@/features/settings/components/utils/providerUtils"
 import { useSettingsStore } from "@/features/settings/store/settingsStore"
 import { cn } from "@/lib/utils"
+import { useAddToInput } from "@/shared/hooks/useAddToInput"
 import { Navbar } from "@/shared/ui/Navbar"
-import { ChatLayout } from "./components/ChatLayout"
 import { ApprovalTray } from "./components/ApprovalTray"
+import { ChatLayout } from "./components/ChatLayout"
 import { InteractionState, useInteractionState } from "./context/InteractionStateContext"
 // Decorators
 import { ActionButtonsDecorator } from "./decorators/view/ActionButtonsDecorator"
@@ -25,7 +27,6 @@ import { MessagesSection } from "./sections/MessagesSection"
 import { TaskSection } from "./sections/TaskSection"
 import { WelcomeSection } from "./sections/WelcomeSection"
 import { ChatSection, ChatViewContext, ChatViewDecorator, ChatViewProps } from "./types"
-import { useShallow } from "zustand/react/shallow"
 
 export const ModularChatView: React.FC<ChatViewProps> = ({ isHidden, showAnnouncement, hideAnnouncement, showHistoryView }) => {
 	const showNavbar = useShowNavbar()
@@ -48,7 +49,13 @@ export const ModularChatView: React.FC<ChatViewProps> = ({ isHidden, showAnnounc
 	const shouldShowQuickWins = !!taskHistory && taskHistory.length > 0
 
 	const chatState = useChatState()
-	const { sendingDisabled, uiActionState, expandedRows, setExpandedRows, textAreaRef } = chatState
+	const { sendingDisabled, uiActionState, expandedRows, setExpandedRows, setInputValue, textAreaRef } = chatState
+
+	// Place text sent via "Add to Dirac" (editor selection, terminal output) into the input
+	useAddToInput((value) => {
+		setInputValue((prev) => (prev ? `${prev}\n\n${value}` : value))
+		textAreaRef.current?.focus()
+	})
 
 	const messageHandlers = useMessageHandlers(chatState)
 
