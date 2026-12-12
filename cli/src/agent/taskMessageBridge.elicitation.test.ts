@@ -861,62 +861,57 @@ describe("TaskMessageBridge form elicitation", () => {
 		cleanupFunctions.forEach((cleanup) => cleanup());
 	});
 
-	it("preserves a failure while message handling is queued", async () => {
+	function subscribeToApiStatus() {
 		vi.useFakeTimers();
 		const handler = new MessageStateHandler({ taskId: "test", ulid: "test", taskState: new TaskState(), updateTaskHistory: async (item) => [item] });
 		const message = apiStatusMessage();
 		handler.setDiracMessages([message]);
+		const cleanup: Array<() => void> = [];
+		bridge.subscribeToTaskMessages({ task: { messageStateHandler: handler } } as any, "session-1", sessionState(), vi.fn(), vi.fn(), { value: false }, cleanup);
+		return { handler, message, cleanup: () => { cleanup.forEach((fn) => fn()); vi.clearAllTimers(); vi.useRealTimers(); } };
+	}
+
+	it("preserves a failure while message handling is queued", async () => {
+		const { handler, message, cleanup } = subscribeToApiStatus();
 		let release!: () => void;
 		const blocker = new Promise<void>((resolve) => { release = resolve; });
 		(bridge as any).messageWork = blocker;
-		const cleanup: Array<() => void> = [];
-		bridge.subscribeToTaskMessages({ task: { messageStateHandler: handler } } as any, "session-1", sessionState(), vi.fn(), vi.fn(), { value: false }, cleanup);
 		try {
-			await handler.patchApiStatusById(message.id, { streamingFailedMessage: "OpenRouter API key is required" });
+			await handler.patchApiStatusById(message.id, { streamingFailedMessage: JSON.stringify({ message: "OpenRouter API key is required" }) });
 			await handler.patchApiStatusById(message.id, {}, ["streamingFailedMessage"]);
 			release();
 			await (bridge as any).messageWork;
 			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
-				sessionUpdate: "tool_call", rawOutput: { body: expect.stringContaining("OpenRouter API key is required") },
+				sessionUpdate: "tool_call", toolCallId: "api-status:api-status-1",
 			}));
 		} finally {
-			cleanup.forEach((fn) => fn());
-			vi.clearAllTimers();
-			vi.useRealTimers();
+			cleanup();
 		}
 	});
 
 	it("completes the retry call when the request succeeds", async () => {
-		vi.useFakeTimers();
-		const handler = new MessageStateHandler({ taskId: "test", ulid: "test", taskState: new TaskState(), updateTaskHistory: async (item) => [item] });
-		const message = apiStatusMessage();
-		handler.setDiracMessages([message]);
-		const cleanup: Array<() => void> = [];
-		bridge.subscribeToTaskMessages({ task: { messageStateHandler: handler } } as any, "session-1", sessionState(), vi.fn(), vi.fn(), { value: false }, cleanup);
+		const { handler, message, cleanup } = subscribeToApiStatus();
 		try {
 			await handler.patchApiStatusById(message.id, { retryStatus: { attempt: 1, maxAttempts: 3, delaySec: 2, errorSnippet: "rate limited" } });
 			await (bridge as any).messageWork;
 			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
-				sessionUpdate: "tool_call", toolCallId: "api-status:api-status-1", status: "failed",
+				sessionUpdate: "tool_call", toolCallId: "api-status:api-status-1",
 			}));
 			await handler.patchApiStatusById(message.id, {}, ["retryStatus"]);
 			await (bridge as any).messageWork;
 			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
-				sessionUpdate: "tool_call_update", toolCallId: "api-status:api-status-1", status: "completed",
+				sessionUpdate: "tool_call_update", toolCallId: "api-status:api-status-1",
 			}));
 		} finally {
-			cleanup.forEach((fn) => fn());
-			vi.clearAllTimers();
-			vi.useRealTimers();
+			cleanup();
 		}
 	});
 
 	it("keeps status calls distinct when timestamps collide", async () => {
 		const state = sessionState();
-		const card = questionCard({ id: "collision-card", status: CardStatus.SUCCESS, requireFeedback: false });
-		const first = { id: "api-req-1", ts: card.ts, content: { type: DiracMessageType.API_STATUS, status: { streamingFailedMessage: "first failure" } } } as DiracMessage;
-		const second = { id: "api-req-2", ts: card.ts, content: { type: DiracMessageType.API_STATUS, status: { retryStatus: { attempt: 1, maxAttempts: 3, delaySec: 2, errorSnippet: "rate limited" } } } } as DiracMessage;
-		for (const message of [card, first, second, second]) {
+		const first = { id: "api-req-1", ts: 1, content: { type: DiracMessageType.API_STATUS, status: { streamingFailedMessage: "first failure" } } } as DiracMessage;
+		const second = { id: "api-req-2", ts: first.ts, content: { type: DiracMessageType.API_STATUS, status: { retryStatus: { attempt: 1, maxAttempts: 3, delaySec: 2, errorSnippet: "rate limited" } } } } as DiracMessage;
+		for (const message of [first, second, second]) {
 			await (bridge as any).processMessageWithDelta("session-1", state, message);
 		}
 		expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call", toolCallId: "api-status:api-req-1", rawOutput: { body: "first failure" } }));

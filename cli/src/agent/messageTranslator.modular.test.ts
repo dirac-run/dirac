@@ -1,5 +1,5 @@
 import type * as acp from "@agentclientprotocol/sdk"
-import type { DiracMessage } from "@shared/ExtensionMessage"
+import type { DiracApiReqInfo, DiracMessage } from "@shared/ExtensionMessage"
 import { CardKind, CardStatus, DiracMessageType } from "@shared/ExtensionMessage"
 import { ResponseOperation, responseCardInput } from "@shared/responseTool"
 import { beforeEach, describe, expect, it } from "vitest"
@@ -31,7 +31,7 @@ function createCardMessage(card: any): DiracMessage {
 	} as DiracMessage
 }
 
-function createApiStatusMessage(status: string): DiracMessage {
+function createApiStatusMessage(status: DiracApiReqInfo): DiracMessage {
 	return {
 		id: "msg-id",
 		ts: Date.now(),
@@ -557,7 +557,7 @@ describe("messageTranslator (Modular Architecture)", () => {
 
 	describe("translateMessage - API Status", () => {
 		it("shows a provider failure in the tool call content", () => {
-			const message = createApiStatusMessage({ streamingFailedMessage: JSON.stringify({ message: "OpenRouter API key is required" }) } as any)
+			const message = createApiStatusMessage({ streamingFailedMessage: JSON.stringify({ message: "OpenRouter API key is required" }) })
 			const result = translateMessage(message, sessionState)
 			expect(result.updates[0]).toMatchObject({
 				sessionUpdate: "tool_call", toolCallId: "api-status:msg-id", title: "API Error", status: "failed",
@@ -567,16 +567,18 @@ describe("messageTranslator (Modular Architecture)", () => {
 		})
 
 		it("updates the existing call with retry details", () => {
-			const message = createApiStatusMessage({ retryStatus: { attempt: 2, maxAttempts: 3, delaySec: 5, errorSnippet: "rate limited" } } as any)
+			const message = createApiStatusMessage({ retryStatus: { attempt: 2, maxAttempts: 3, delaySec: 5, errorSnippet: "rate limited" } })
 			const result = translateMessage(message, sessionState, { existingToolCallId: "existing" })
 			expect(result.updates[0]).toMatchObject({
 				sessionUpdate: "tool_call_update", toolCallId: "existing",
 				content: [{ type: "content", content: { type: "text", text: "Retry 2/3 in 5s: rate limited" } }],
 			})
+			const cleared = translateMessage(createApiStatusMessage({ stopReason: "max_tokens" }), sessionState, { existingToolCallId: "existing" })
+			expect(cleared.updates[0]).toMatchObject({ sessionUpdate: "tool_call_update", toolCallId: "existing", status: "completed" })
 		})
 
-		it("should skip API_STATUS messages", () => {
-			const message = createApiStatusMessage("started")
+		it("emits nothing when no failure or retry is current and no call exists", () => {
+			const message = createApiStatusMessage({ stopReason: "max_tokens" })
 			const result = translateMessage(message, sessionState)
 			expect(result.updates).toHaveLength(0)
 		})
