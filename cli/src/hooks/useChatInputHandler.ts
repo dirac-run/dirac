@@ -217,6 +217,37 @@ export function useChatInputHandler({
 			return
 		}
 
+		// Numbered actions belong to the waiting prompt, so Vim Normal mode must not consume them.
+		if (currentTextInput === "" && /^[1-9]$/.test(input) && handleAskShortcuts(input, key, currentTextInput)) return
+
+		const currentUiActionState = uiActionState || {}
+		const globalButtons = getVisibleGlobalActionButtons(currentUiActionState.globalButtons || [])
+		const buttons = [...globalButtons, ...(currentUiActionState.cardButtons || [])]
+
+		if (
+			buttons.length > 0 &&
+			!isProcessing &&
+			currentTextInput === "" &&
+			(!pendingAsk || !isYoloSuppressed(yolo, pendingAsk))
+		) {
+			const num = Number.parseInt(input, 10)
+			if (!Number.isNaN(num) && num >= 1 && num <= buttons.length) {
+				handleButtonAction(buttons[num - 1].action, true, buttons[num - 1].value)
+				return
+			}
+		}
+
+		const card = pendingAsk?.content?.type === DiracMessageType.CARD ? pendingAsk.content.card : null
+		if (currentTextInput === "" && !isProcessing) {
+			if (card?.actions && card.actions.length > 0) {
+				const num = Number.parseInt(input, 10)
+				if (!Number.isNaN(num) && num >= 1 && num <= card.actions.length) {
+					handleButtonAction(UIActionButtonType.UTILITY, false, card.actions[num - 1].value)
+					return
+				}
+			}
+		}
+
 		if (handleVimInput?.(input, key)) {
 			if (key.escape) {
 				setSlashMenuDismissed(true)
@@ -349,34 +380,6 @@ export function useChatInputHandler({
 						setTextInput(savedInput)
 						setCursorPos(savedInput.length)
 					}
-					return
-				}
-			}
-		}
-
-		const currentUiActionState = uiActionState || {}
-		const globalButtons = getVisibleGlobalActionButtons(currentUiActionState.globalButtons || [])
-		const buttons = [...globalButtons, ...(currentUiActionState.cardButtons || [])]
-
-		if (
-			buttons.length > 0 &&
-			!isProcessing &&
-			currentTextInput === "" &&
-			(!pendingAsk || !isYoloSuppressed(yolo, pendingAsk))
-		) {
-			const num = Number.parseInt(input, 10)
-			if (!Number.isNaN(num) && num >= 1 && num <= buttons.length) {
-				handleButtonAction(buttons[num - 1].action, true, buttons[num - 1].value)
-				return
-			}
-		}
-
-		const card = pendingAsk?.content?.type === DiracMessageType.CARD ? pendingAsk.content.card : null
-		if (currentTextInput === "" && !isProcessing) {
-			if (card?.actions && card.actions.length > 0) {
-				const num = Number.parseInt(input, 10)
-				if (!Number.isNaN(num) && num >= 1 && num <= card.actions.length) {
-					handleButtonAction(UIActionButtonType.UTILITY, false, card.actions[num - 1].value)
 					return
 				}
 			}

@@ -2,6 +2,8 @@ import type { Key } from "ink"
 import { render } from "ink-testing-library"
 // biome-ignore lint/correctness/noUnusedImports: Vitest transforms this test with the classic JSX runtime.
 import React from "react"
+import { UIActionButtonType } from "@shared/ExtensionMessage"
+import { DiracAskResponse } from "@shared/WebviewMessage"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createInputViewport } from "../utils/input-viewport"
 import { useChatInputHandler } from "./useChatInputHandler"
@@ -417,6 +419,46 @@ describe("useChatInputHandler arrow navigation", () => {
 		pressKey({}, "d")
 		pressKey({}, "[4;991;1710t")
 		expect(props.handleVimInput).not.toHaveBeenCalled()
+		app.unmount()
+	})
+})
+
+describe("numbered prompt actions", () => {
+	const cardButtons = [
+		{ label: "Retry", action: UIActionButtonType.APPROVE, value: DiracAskResponse.APPROVE, primary: true },
+		{ label: "Cancel", action: UIActionButtonType.REJECT, value: DiracAskResponse.REJECT },
+	]
+
+	it.each([
+		{ input: "1", action: UIActionButtonType.APPROVE, value: DiracAskResponse.APPROVE },
+		{ input: "2", action: UIActionButtonType.REJECT, value: DiracAskResponse.REJECT },
+	])("runs $input before Vim Normal mode consumes it and keeps its outcome", ({ input, action, value }) => {
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			uiActionState: { cardButtons },
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, input)
+		expect(props.handleButtonAction).toHaveBeenCalledWith(action, true, value)
+		expect(props.handleVimInput).not.toHaveBeenCalled()
+		app.unmount()
+	})
+
+	it("leaves the digit to the composer when a draft exists", () => {
+		const props = createInputProps({
+			textInputRef: { current: "draft" },
+			cursorPosRef: { current: 5 },
+			uiActionState: { cardButtons },
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "2")
+		expect(props.handleButtonAction).not.toHaveBeenCalled()
+		expect(props.handleVimInput).toHaveBeenCalled()
 		app.unmount()
 	})
 })

@@ -8,7 +8,7 @@ import { calculatePermissionModalLayout } from "../utils/chat-layout"
 
 const path = "src/features/permissions/a-long-directory-name/a-very-long-file-name-that-should-wrap-without-truncation.txt"
 
-function renderModal(overrides: Partial<Card>, width = 90): string {
+function renderModal(overrides: Partial<Card>, width = 90, hasDraft = false): string {
 	const card: Card = {
 		id: "permission",
 		header: "Permission Request",
@@ -26,6 +26,7 @@ function renderModal(overrides: Partial<Card>, width = 90): string {
 			bodyLines: 5,
 			scrollOffset: 0,
 			maxScrollOffset: 0,
+			hasDraft,
 		}),
 	)
 	const frame = stripAnsi(view.lastFrame() ?? "")
@@ -133,6 +134,12 @@ describe("PermissionModal body rendering", () => {
 		expect(frame).toContain("1 Retry")
 		expect(frame).toContain("2 Cancel")
 		expect(frame).not.toContain("deny")
+	})
+
+	it("tells the user to clear a draft before choosing numbered actions", () => {
+		const card: Partial<Card> = { renderType: "text", actions: [{ label: "Retry", value: "approve" }, { label: "Cancel", value: "reject" }] }
+		expect(renderModal(card, 90, true)).toContain("Clear your draft to choose.")
+		expect(renderModal(card)).not.toContain("Clear your draft")
 	})
 
 	it("preserves plain text descriptions", () => {

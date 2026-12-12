@@ -17,6 +17,7 @@ interface PermissionModalProps {
 	bodyColumns: number
 	width: number
 	height: number
+	hasDraft?: boolean
 }
 
 export const PermissionModal: React.FC<PermissionModalProps> = ({
@@ -27,6 +28,7 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({
 	bodyColumns,
 	width,
 	height,
+	hasDraft = false,
 }) => {
 	const body = cardBodyForDisplay(card.body, card.renderType)
 	// With separate file diffs, the body describes the request rather than containing a diff.
@@ -62,12 +64,17 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({
 					)}
 				</Box>
 			</Box>
-			<Box flexShrink={0}>{renderFooter(card, scrollOffset, maxScrollOffset)}</Box>
+			<Box flexShrink={0}>{renderFooter(card, scrollOffset, maxScrollOffset, hasDraft)}</Box>
 		</Box>
 	)
 }
 
-function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: number): React.ReactNode {
+function hasActionRow(card: CardType): boolean {
+	return !!(card.requireFeedback || (card.requireApproval && !card.commandApprovalChoices)) && (card.actions?.length ?? 0) > 0
+}
+
+function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: number, hasDraft: boolean): React.ReactNode {
+	const hasNumberedOptions = (card.requireApproval && !!card.commandApprovalChoices) || hasActionRow(card)
 	const canScrollUp = scrollOffset < maxScrollOffset
 	const canScrollDown = scrollOffset > 0
 
@@ -91,7 +98,7 @@ function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: num
 					<Text backgroundColor={theme.buttonSecondaryBg} color={theme.buttonSecondaryText}> n </Text> deny
 				</Text>
 			) : null}
-			{(card.requireFeedback || (card.requireApproval && !card.commandApprovalChoices)) && card.actions && card.actions.length > 0 && (
+			{hasActionRow(card) && card.actions && (
 				<Text color={theme.muted}>
 					{card.actions.map((action, index) => (
 						<Text key={action.value || action.label}>
@@ -104,6 +111,7 @@ function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: num
 					))}
 				</Text>
 			)}
+			{hasDraft && hasNumberedOptions && <Text color={theme.muted}>Clear your draft to choose.</Text>}
 			{card.requireFeedback && (!card.actions || card.actions.length === 0) && (
 				<Text color={theme.muted}>Type response and press Enter</Text>
 			)}

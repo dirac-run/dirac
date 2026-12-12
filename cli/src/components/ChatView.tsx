@@ -1077,6 +1077,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 				bodyColumns={permissionModalLayout.bodyColumns}
 				bodyLines={permissionModalLayout.bodyLines}
 				card={permissionCard}
+				hasDraft={textInput !== ""}
 				height={permissionModalLayout.height}
 				maxScrollOffset={scrollableCardMaxOffset}
 				scrollOffset={permissionCardScrollOffset}
