@@ -11,7 +11,7 @@
 import type * as acp from "@agentclientprotocol/sdk"
 import { DiracError } from "@/services/error/DiracError"
 import { isSuccessfulTaskCompletionCard } from "@shared/cardIdentity"
-import type { DiracMessage } from "@shared/ExtensionMessage"
+import type { DiracApiReqInfo, DiracMessage } from "@shared/ExtensionMessage"
 import { CardStatus, DiracMessageType, isFinalStatus } from "@shared/ExtensionMessage"
 import { getSubagentUsage } from "@shared/subagentUsage"
 import { getTaskletUsage } from "@shared/taskletUsage"
@@ -144,22 +144,9 @@ export function translateMessage(
 		permissionRequest = cardResult.permissionRequest
 		toolCallId = cardResult.toolCallId
 	} else if (message.content.type === DiracMessageType.API_STATUS) {
-		const status = message.content.status
-		const retry = status.retryStatus
-		const text = status.streamingFailedMessage
-			? DiracError.parse(status.streamingFailedMessage)?.toDisplayMessage()
-			: retry && `Retry ${retry.attempt}/${retry.maxAttempts}${retry.delaySec ? ` in ${retry.delaySec}s` : ""}${retry.errorSnippet ? `: ${retry.errorSnippet}` : ""}`
-		if (text) {
-			toolCallId = options?.existingToolCallId ?? `api-status:${message.id}`
-			updates.push({
-				sessionUpdate: options?.existingToolCallId ? "tool_call_update" : "tool_call",
-				toolCallId,
-				title: "API Error",
-				status: "failed",
-				content: [{ type: "content", content: { type: "text", text } }],
-				rawOutput: { body: text },
-			})
-		}
+		const apiResult = translateApiStatusMessage(message.id, message.content.status, options)
+		updates.push(...apiResult.updates)
+		toolCallId = apiResult.toolCallId
 	}
 
 	return {
@@ -167,6 +154,39 @@ export function translateMessage(
 		requiresPermission,
 		permissionRequest,
 		toolCallId,
+	}
+}
+
+/**
+ * Translate an API_STATUS message: a failed call while a retry or failure is current,
+ * completing a call already emitted once that status has cleared.
+ */
+function translateApiStatusMessage(
+	id: string | number,
+	status: DiracApiReqInfo,
+	options?: TranslateMessageOptions,
+): TranslatedMessage {
+	const retry = status.retryStatus
+	const text = status.streamingFailedMessage
+		? DiracError.parse(status.streamingFailedMessage)?.toDisplayMessage()
+		: retry && `Retry ${retry.attempt}/${retry.maxAttempts}${retry.delaySec ? ` in ${retry.delaySec}s` : ""}${retry.errorSnippet ? `: ${retry.errorSnippet}` : ""}`
+	const existing = options?.existingToolCallId
+	if (!text) {
+		return existing
+			? { updates: [{ sessionUpdate: "tool_call_update", toolCallId: existing, status: "completed" }], toolCallId: existing }
+			: { updates: [] }
+	}
+	const toolCallId = existing ?? `api-status:${id}`
+	return {
+		toolCallId,
+		updates: [{
+			sessionUpdate: existing ? "tool_call_update" : "tool_call",
+			toolCallId,
+			title: "API Error",
+			status: "failed",
+			content: [{ type: "content", content: { type: "text", text } }],
+			rawOutput: { body: text },
+		}],
 	}
 }
 
