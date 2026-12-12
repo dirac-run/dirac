@@ -902,6 +902,10 @@ describe("TaskMessageBridge form elicitation", () => {
 			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
 				sessionUpdate: "tool_call_update", toolCallId: "api-status:api-status-1",
 			}));
+			emitSessionUpdate.mockClear();
+			await handler.patchApiStatusById(message.id, { stopReason: "max_tokens" });
+			await (bridge as any).messageWork;
+			expect(emitSessionUpdate).not.toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call_update" }));
 		} finally {
 			cleanup();
 		}

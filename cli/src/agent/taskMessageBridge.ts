@@ -1153,7 +1153,7 @@ export class TaskMessageBridge {
 			// Track the toolCallId for this message so subsequent updates reuse it
 			if (result.toolCallId) {
 				this.messageToToolCallId.set(toolCallKey, result.toolCallId);
-			}
+			} else if (message.content.type === DiracMessageType.API_STATUS) this.messageToToolCallId.delete(toolCallKey);
 
 			if (result.requiresPermission) {
 				handledInlineInteraction = true;

@@ -173,7 +173,7 @@ function translateApiStatusMessage(
 	const existing = options?.existingToolCallId
 	if (!text) {
 		return existing
-			? { updates: [{ sessionUpdate: "tool_call_update", toolCallId: existing, status: "completed" }], toolCallId: existing }
+			? { updates: [{ sessionUpdate: "tool_call_update", toolCallId: existing, status: "completed" }] }
 			: { updates: [] }
 	}
 	const toolCallId = existing ?? `api-status:${id}`
@@ -183,7 +183,7 @@ function translateApiStatusMessage(
 			sessionUpdate: existing ? "tool_call_update" : "tool_call",
 			toolCallId,
 			title: "API Error",
-			status: "failed",
+			status: status.streamingFailedMessage ? "failed" : "in_progress",
 			content: [{ type: "content", content: { type: "text", text } }],
 			rawOutput: { body: text },
 		}],

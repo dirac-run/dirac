@@ -570,7 +570,7 @@ describe("messageTranslator (Modular Architecture)", () => {
 			const message = createApiStatusMessage({ retryStatus: { attempt: 2, maxAttempts: 3, delaySec: 5, errorSnippet: "rate limited" } })
 			const result = translateMessage(message, sessionState, { existingToolCallId: "existing" })
 			expect(result.updates[0]).toMatchObject({
-				sessionUpdate: "tool_call_update", toolCallId: "existing",
+				sessionUpdate: "tool_call_update", toolCallId: "existing", status: "in_progress",
 				content: [{ type: "content", content: { type: "text", text: "Retry 2/3 in 5s: rate limited" } }],
 			})
 			const cleared = translateMessage(createApiStatusMessage({ stopReason: "max_tokens" }), sessionState, { existingToolCallId: "existing" })
