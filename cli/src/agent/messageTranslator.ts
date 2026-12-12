@@ -158,7 +158,7 @@ export function translateMessage(
 }
 
 /**
- * Translate an API_STATUS message: a failed call while a retry or failure is current,
+ * Translate an API_STATUS message: a call while a retry or failure is current,
  * completing a call already emitted once that status has cleared.
  */
 function translateApiStatusMessage(
