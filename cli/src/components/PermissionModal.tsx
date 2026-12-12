@@ -98,7 +98,7 @@ function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: num
 						<Text key={action.value || action.label}>
 							<Text bold color={action.style === "danger" ? theme.error : theme.info}>
 								{index + 1}
-							</Text>{" "}
+							</Text>{"\u00a0"}
 							{action.label}
 							{index < card.actions!.length - 1 ? "   " : ""}
 						</Text>

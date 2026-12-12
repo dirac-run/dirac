@@ -130,8 +130,8 @@ describe("PermissionModal body rendering", () => {
 				{ label: "Cancel", value: "reject" },
 			],
 		})
-		expect(frame).toContain("1 Retry")
-		expect(frame).toContain("2 Cancel")
+		expect(frame).toMatch(/1[ \u00a0]Retry/)
+		expect(frame).toMatch(/2[ \u00a0]Cancel/)
 		expect(frame).not.toContain("deny")
 	})
 
