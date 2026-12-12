@@ -5,6 +5,7 @@ import React from "react"
 import { DiracMessageType, UIActionButtonType } from "@shared/ExtensionMessage"
 import { DiracAskResponse } from "@shared/WebviewMessage"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { isYoloSuppressed } from "../utils/chat"
 import { createInputViewport } from "../utils/input-viewport"
 import { useChatInputHandler } from "./useChatInputHandler"
 
@@ -439,6 +440,23 @@ describe("numbered prompt actions", () => {
 	const pendingCard = (card: Record<string, unknown>) =>
 		({ id: "card", ts: 1, content: { type: DiracMessageType.CARD, card: { id: "card", ...card } } }) as ChatInputProps["pendingAsk"]
 	const retryPrompt = pendingCard({ requireApproval: true, actions })
+
+	it("runs Retry in YOLO before Vim Normal mode consumes the digit", () => {
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			yolo: true,
+			pendingAsk: retryPrompt,
+			isYoloSuppressed,
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "1")
+		expect(props.handleButtonAction).toHaveBeenCalledWith(UIActionButtonType.UTILITY, false, DiracAskResponse.APPROVE)
+		expect(props.handleVimInput).not.toHaveBeenCalled()
+		app.unmount()
+	})
 
 	it.each([
 		{ input: "1", action: UIActionButtonType.APPROVE, value: DiracAskResponse.APPROVE },
