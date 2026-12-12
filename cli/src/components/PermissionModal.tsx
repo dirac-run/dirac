@@ -91,7 +91,7 @@ function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: num
 					<Text backgroundColor={theme.buttonSecondaryBg} color={theme.buttonSecondaryText}> n </Text> deny
 				</Text>
 			) : null}
-			{card.requireFeedback && card.actions && card.actions.length > 0 && (
+			{(card.requireFeedback || (card.requireApproval && !card.commandApprovalChoices)) && card.actions && card.actions.length > 0 && (
 				<Text color={theme.muted}>
 					{card.actions.map((action, index) => (
 						<Text key={action.value || action.label}>

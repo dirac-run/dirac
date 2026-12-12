@@ -120,6 +120,21 @@ describe("PermissionModal body rendering", () => {
 		view.unmount()
 	})
 
+	it("shows the Retry and Cancel actions of an approval card with shortcuts", () => {
+		const frame = renderModal({
+			header: "API Request Failed",
+			renderType: "text",
+			body: "Authentication failed",
+			actions: [
+				{ label: "Retry", value: "approve", primary: true },
+				{ label: "Cancel", value: "reject" },
+			],
+		})
+		expect(frame).toContain("1 Retry")
+		expect(frame).toContain("2 Cancel")
+		expect(frame).not.toContain("deny")
+	})
+
 	it("preserves plain text descriptions", () => {
 		const frame = renderModal({ renderType: "text", body: "Allow this command?" })
 		expect(frame).toContain("│ Allow this command?")
