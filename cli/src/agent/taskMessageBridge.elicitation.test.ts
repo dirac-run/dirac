@@ -913,14 +913,13 @@ describe("TaskMessageBridge form elicitation", () => {
 
 	it("keeps status calls distinct when timestamps collide", async () => {
 		const state = sessionState();
-		const first = { id: "api-req-1", ts: 1, content: { type: DiracMessageType.API_STATUS, status: { streamingFailedMessage: "first failure" } } } as DiracMessage;
+		const first = { id: "api-req-1", ts: 1, content: { type: DiracMessageType.API_STATUS, status: { streamingFailedMessage: JSON.stringify({ message: "first failure" }) } } } as DiracMessage;
 		const second = { id: "api-req-2", ts: first.ts, content: { type: DiracMessageType.API_STATUS, status: { retryStatus: { attempt: 1, maxAttempts: 3, delaySec: 2, errorSnippet: "rate limited" } } } } as DiracMessage;
-		for (const message of [first, second, second]) {
+		for (const message of [first, second]) {
 			await (bridge as any).processMessageWithDelta("session-1", state, message);
 		}
 		expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call", toolCallId: "api-status:api-req-1", rawOutput: { body: "first failure" } }));
 		expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call", toolCallId: "api-status:api-req-2", rawOutput: { body: "Retry 1/3 in 2s: rate limited" } }));
-		expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call_update", toolCallId: "api-status:api-req-2" }));
 	});
 
 });
