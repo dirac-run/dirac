@@ -221,7 +221,14 @@ export function useChatInputHandler({
 		// A prompt that displays numbers owns them, so Vim Normal mode must not consume the digits.
 		const shortcutNumber = getActionShortcutNumber(input, key)
 		const promptCard = pendingAsk?.content?.type === DiracMessageType.CARD ? pendingAsk.content.card : null
-		if (shortcutNumber && currentTextInput === "" && !isProcessing && promptCard && hasNumberedOptions(promptCard)) {
+		if (
+			shortcutNumber &&
+			currentTextInput === "" &&
+			!isProcessing &&
+			(!isSpinnerActive || isYoloSuppressed(yolo, pendingAsk)) &&
+			promptCard &&
+			hasNumberedOptions(promptCard)
+		) {
 			if (
 				!(isYoloSuppressed(yolo, pendingAsk) && promptCard.commandApprovalChoices) &&
 				handleAskShortcuts(input, key, currentTextInput)
