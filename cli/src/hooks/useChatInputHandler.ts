@@ -3,7 +3,7 @@ import type { GoalStatus } from "@shared/goal"
 import { useInput } from "ink"
 import { SHIFT_ENTER_SEQUENCES } from "../constants/keyboard"
 import { getVisibleGlobalActionButtons } from "../utils/action-buttons"
-import { getActionShortcutNumber, hasNumberedOptions } from "../utils/chat"
+import { getActionShortcutNumber, hasActionRow, hasNumberedOptions } from "../utils/chat"
 import { readImageFromClipboard } from "../utils/clipboard-image"
 import { moveCursorDown, moveCursorUp } from "../utils/cursor"
 import { extractMentionQuery, insertMention } from "../utils/file-search"
@@ -226,6 +226,11 @@ export function useChatInputHandler({
 			const button = uiActionState?.cardButtons?.[shortcutNumber - 1]
 			if (button && !isYoloSuppressed(yolo, pendingAsk)) {
 				handleButtonAction(button.action, true, button.value)
+				return
+			}
+			const action = hasActionRow(promptCard) ? promptCard.actions?.[shortcutNumber - 1] : undefined
+			if (action) {
+				handleButtonAction(UIActionButtonType.UTILITY, false, action.value)
 				return
 			}
 		}

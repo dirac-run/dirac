@@ -12,10 +12,9 @@ export function isYoloSuppressed(yolo: boolean, message: DiracMessage | undefine
 
 	if (message.content.type === DiracMessageType.CARD) {
 		const { card } = message.content
-		// If it requires approval (tool call) with no actions and we are in YOLO, it's suppressed.
-		// An approval card with explicit actions (e.g. Retry/Cancel) waits on a person.
+		// If it requires approval (tool call) and we are in YOLO, it's suppressed.
 		// If it requires feedback (followup), it's NOT suppressed even in YOLO.
-		if (card.requireApproval) return !card.actions?.length
+		if (card.requireApproval) return true
 		if (card.requireFeedback) return false
 	}
 
