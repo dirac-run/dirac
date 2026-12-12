@@ -67,7 +67,7 @@ import { useIsSpinnerActive } from "../hooks/useStateSubscriber"
 import { useTerminalSize } from "../hooks/useTerminalSize"
 import { CliPanelType } from "../types"
 import { cardBodyForDisplay } from "../utils/card-body"
-import { expandPastedTexts, getAskPromptType, isYoloSuppressed, parseAskOptions } from "../utils/chat"
+import { expandPastedTexts, getActionShortcutNumber, getAskPromptType, isYoloSuppressed, parseAskOptions } from "../utils/chat"
 import {
 	calculateChatLayoutRows,
 	calculateGoalSummaryRows,
@@ -756,8 +756,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 			if (card.requireFeedback) {
 				const options = card.actions?.map((a) => a.label) || []
 				if (options.length > 0) {
-					const num = Number.parseInt(input, 10)
-					if (!Number.isNaN(num) && num >= 1 && num <= options.length) {
+					const num = getActionShortcutNumber(input, key)
+					if (num && num <= options.length) {
 						handleButtonAction(UIActionButtonType.UTILITY, false, card.actions![num - 1].value)
 						return true
 					}

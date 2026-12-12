@@ -120,6 +120,34 @@ describe("PermissionModal body rendering", () => {
 		view.unmount()
 	})
 
+	it("shows the Retry and Cancel actions of an approval card with shortcuts", () => {
+		const frame = renderModal({
+			header: "API Request Failed",
+			renderType: "text",
+			body: "Authentication failed",
+			actions: [
+				{ label: "Retry", value: "approve", primary: true },
+				{ label: "Cancel", value: "reject" },
+			],
+		})
+		expect(frame).toMatch(/1[ \u00a0]Retry/)
+		expect(frame).toMatch(/2[ \u00a0]Cancel/)
+		expect(frame).not.toContain("deny")
+	})
+
+	it("keeps each action shortcut with its label in a narrow terminal", () => {
+		const frame = renderModal({
+			header: "API Request Failed",
+			renderType: "text",
+			actions: [
+				{ label: "Retry", value: "approve", primary: true },
+				{ label: "Cancel", value: "reject" },
+			],
+		}, 20)
+		expect(frame).toMatch(/1[ \u00a0]Retry/)
+		expect(frame).toMatch(/2[ \u00a0]Cancel/)
+	})
+
 	it("preserves plain text descriptions", () => {
 		const frame = renderModal({ renderType: "text", body: "Allow this command?" })
 		expect(frame).toContain("│ Allow this command?")

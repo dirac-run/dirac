@@ -2,6 +2,7 @@ import { styles, theme } from "../constants/theme"
 import { Card as CardType } from "@shared/ExtensionMessage"
 import { Box, Text } from "ink"
 import React from "react"
+import { hasActionRow } from "../utils/chat"
 import { clipTextToWindow } from "../utils/text-clipping"
 import { Markdown } from "./modular-ui/Markdown"
 import { cardBodyForDisplay } from "../utils/card-body"
@@ -91,13 +92,13 @@ function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: num
 					<Text backgroundColor={theme.buttonSecondaryBg} color={theme.buttonSecondaryText}> n </Text> deny
 				</Text>
 			) : null}
-			{card.requireFeedback && card.actions && card.actions.length > 0 && (
+			{hasActionRow(card) && card.actions && (
 				<Text color={theme.muted}>
 					{card.actions.map((action, index) => (
 						<Text key={action.value || action.label}>
 							<Text bold color={action.style === "danger" ? theme.error : theme.info}>
 								{index + 1}
-							</Text>{" "}
+							</Text>{"\u00a0"}
 							{action.label}
 							{index < card.actions!.length - 1 ? "   " : ""}
 						</Text>

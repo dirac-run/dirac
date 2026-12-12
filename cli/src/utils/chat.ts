@@ -1,4 +1,4 @@
-import { DiracMessage, DiracMessageType } from "@shared/ExtensionMessage"
+import { type Card, DiracMessage, DiracMessageType } from "@shared/ExtensionMessage"
 
 /**
  * Yolo mode auto-approves tool use, commands, browser actions, etc. so the AI can work
@@ -70,4 +70,19 @@ export function expandPastedTexts(text: string, pastedTexts: Map<number, string>
 export function getInputStorageKey(controller: any, taskId?: string): string {
 	// Use taskId if available, otherwise fall back to controller instance
 	return taskId || (controller?.task?.taskId ?? "default")
+}
+
+/** The digit a plain key press selects from a numbered list, or undefined for pasted text and modified keys. */
+export function getActionShortcutNumber(input: string, key: { ctrl?: boolean; meta?: boolean }): number | undefined {
+	return /^[1-9]$/.test(input) && !key.ctrl && !key.meta ? Number(input) : undefined
+}
+
+/** Whether the prompt lists its card's own actions as a numbered row. */
+export function hasActionRow(card: Card): boolean {
+	return !!(card.requireFeedback || (card.requireApproval && !card.commandApprovalChoices)) && (card.actions?.length ?? 0) > 0
+}
+
+/** Whether the prompt displays numbers the user can press, as opposed to y/n or free text. */
+export function hasNumberedOptions(card: Card): boolean {
+	return (card.requireApproval && !!card.commandApprovalChoices) || hasActionRow(card)
 }

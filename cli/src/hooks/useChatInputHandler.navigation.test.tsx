@@ -2,7 +2,10 @@ import type { Key } from "ink"
 import { render } from "ink-testing-library"
 // biome-ignore lint/correctness/noUnusedImports: Vitest transforms this test with the classic JSX runtime.
 import React from "react"
+import { DiracMessageType, UIActionButtonType } from "@shared/ExtensionMessage"
+import { DiracAskResponse } from "@shared/WebviewMessage"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { isYoloSuppressed } from "../utils/chat"
 import { createInputViewport } from "../utils/input-viewport"
 import { useChatInputHandler } from "./useChatInputHandler"
 
@@ -417,6 +420,155 @@ describe("useChatInputHandler arrow navigation", () => {
 		pressKey({}, "d")
 		pressKey({}, "[4;991;1710t")
 		expect(props.handleVimInput).not.toHaveBeenCalled()
+		app.unmount()
+	})
+})
+
+describe("numbered prompt actions", () => {
+	const actions = [
+		{ label: "Retry", value: DiracAskResponse.APPROVE, primary: true },
+		{ label: "Cancel", value: DiracAskResponse.REJECT },
+	]
+	const cardButtons = [
+		{ label: "Retry", action: UIActionButtonType.APPROVE, value: DiracAskResponse.APPROVE, primary: true },
+		{ label: "Cancel", action: UIActionButtonType.REJECT, value: DiracAskResponse.REJECT },
+	]
+	const approvalButtons = [
+		{ label: "Approve", action: UIActionButtonType.APPROVE, primary: true },
+		{ label: "Reject", action: UIActionButtonType.REJECT, style: "secondary" as const },
+	]
+	const pendingCard = (card: Record<string, unknown>) =>
+		({ id: "card", ts: 1, content: { type: DiracMessageType.CARD, card: { id: "card", ...card } } }) as ChatInputProps["pendingAsk"]
+	const retryPrompt = pendingCard({ requireApproval: true, actions })
+
+	it("leaves a hidden command approval digit to Vim in YOLO", () => {
+		const handleButtonAction = vi.fn()
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			yolo: true,
+			pendingAsk: pendingCard({ requireApproval: true, commandApprovalChoices: [{ id: "approve", label: "Approve this command" }] }),
+			isYoloSuppressed,
+			handleButtonAction,
+			handleAskShortcuts: vi.fn(() => {
+				handleButtonAction(DiracAskResponse.APPROVE, true, "approve")
+				return true
+			}),
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "1")
+		expect(props.handleVimInput).toHaveBeenCalledWith("1", expect.anything())
+		expect(handleButtonAction).not.toHaveBeenCalled()
+		app.unmount()
+	})
+
+	it("leaves a command approval digit to Vim while the spinner hides the modal", () => {
+		const handleButtonAction = vi.fn()
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			isSpinnerActive: true,
+			isProcessing: false,
+			pendingAsk: pendingCard({ requireApproval: true, commandApprovalChoices: [{ id: "approve", label: "Approve this command" }] }),
+			handleButtonAction,
+			handleAskShortcuts: vi.fn(() => {
+				handleButtonAction(DiracAskResponse.APPROVE, true, "approve")
+				return true
+			}),
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "1")
+		expect(props.handleVimInput).toHaveBeenCalledWith("1", expect.anything())
+		expect(handleButtonAction).not.toHaveBeenCalled()
+		app.unmount()
+	})
+
+	it("runs Retry in YOLO before Vim Normal mode consumes the digit", () => {
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			yolo: true,
+			pendingAsk: retryPrompt,
+			isYoloSuppressed,
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "1")
+		expect(props.handleButtonAction).toHaveBeenCalledWith(UIActionButtonType.UTILITY, false, DiracAskResponse.APPROVE)
+		expect(props.handleVimInput).not.toHaveBeenCalled()
+		app.unmount()
+	})
+
+	it.each([
+		{ input: "1", action: UIActionButtonType.APPROVE, value: DiracAskResponse.APPROVE },
+		{ input: "2", action: UIActionButtonType.REJECT, value: DiracAskResponse.REJECT },
+	])("runs $input before Vim Normal mode consumes it and keeps its outcome", ({ input, action, value }) => {
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			uiActionState: { cardButtons },
+			pendingAsk: retryPrompt,
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, input)
+		expect(props.handleButtonAction).toHaveBeenCalledWith(action, true, value)
+		expect(props.handleVimInput).not.toHaveBeenCalled()
+		app.unmount()
+	})
+
+	it("leaves the digit to Vim when a draft exists", () => {
+		const props = createInputProps({
+			textInputRef: { current: "draft" },
+			cursorPosRef: { current: 5 },
+			uiActionState: { cardButtons },
+			pendingAsk: retryPrompt,
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "2")
+		expect(props.handleButtonAction).not.toHaveBeenCalled()
+		expect(props.handleVimInput).toHaveBeenCalled()
+		app.unmount()
+	})
+
+	it("keeps Vim counts for a y/n approval card with no listed actions", () => {
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			uiActionState: { cardButtons: approvalButtons },
+			pendingAsk: pendingCard({ requireApproval: true }),
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "1")
+		expect(props.handleVimInput).toHaveBeenCalledOnce()
+		expect(props.handleButtonAction).not.toHaveBeenCalled()
+		app.unmount()
+	})
+
+	it.each([
+		{ keys: {}, input: "2 kittens" },
+		{ keys: { ctrl: true }, input: "2" },
+		{ keys: { meta: true }, input: "2" },
+	])("ignores $input with $keys so only a plain single digit picks an action", ({ keys, input }) => {
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			uiActionState: { cardButtons },
+			pendingAsk: retryPrompt,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey(keys, input)
+		expect(props.handleButtonAction).not.toHaveBeenCalled()
 		app.unmount()
 	})
 })
