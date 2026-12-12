@@ -62,7 +62,7 @@ Scrollable response cards, including proposed plans and follow-up responses, ope
 
 ### Changing models and inference speed
 
-Use `/models` to choose a provider, model, and reasoning effort for the current mode. **Save selection** applies the change to this session, even if you supplied model flags at startup, and saves it for future launches. Use `/providers` to switch between configured providers.
+Use `/models` to choose a model for the current mode. If the model offers reasoning effort options, choose an effort to apply it; otherwise selecting the model is enough. The selection takes effect immediately, even if you supplied model flags at startup, and is saved for future launches. Use `/providers` to switch providers; the last required choice applies the change without a separate confirmation.
 
 On supported models, `/fast` toggles Fast mode for this session. Turning it off returns inference speed to Default. Switching to a model or provider that doesn’t support the current speed resets that speed rather than blocking the switch.
 

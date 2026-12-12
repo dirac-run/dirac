@@ -461,11 +461,13 @@ Quick setup validates the provider and required values instead of
 falling back silently.
 .SH CHANGING MODELS AND INFERENCE SPEED
 .PP
-Use \f[B]/models\f[R] to select a provider, model, and reasoning effort for
-the current mode.
-\f[B]Save selection\f[R] updates the running session and saves the
-selection for future launches.
-\f[B]/providers\f[R] switches between configured providers.
+Use \f[B]/models\f[R] to choose a model for the current mode.
+If the model offers reasoning effort options, choosing an effort applies
+the selection; otherwise selecting the model is enough.
+This updates the running session and saves the selection for future
+launches.
+\f[B]/providers\f[R] switches providers without a separate confirmation
+after the last required choice.
 Inference speed resets to Default when the new selection does not
 support the current speed.
 .PP

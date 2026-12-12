@@ -324,7 +324,7 @@ Interactive setup masks keys in terminal output. Quick setup validates the provi
 
 # CHANGING MODELS AND INFERENCE SPEED
 
-Use **/models** to select a provider, model, and reasoning effort for the current mode. **Save selection** updates the running session and saves the selection for future launches. **/providers** switches between configured providers. Inference speed resets to Default when the new selection does not support the current speed.
+Use **/models** to choose a model for the current mode. If the model offers reasoning effort options, choosing an effort applies the selection; otherwise selecting the model is enough. This updates the running session and saves the selection for future launches. **/providers** switches providers without a separate confirmation after the last required choice. Inference speed resets to Default when the new selection does not support the current speed.
 
 **/fast** toggles Fast mode on supported models for this session only. Turning it off returns inference speed to Default.
 
