@@ -573,16 +573,20 @@ describe("messageTranslator (Modular Architecture)", () => {
 				sessionUpdate: "tool_call_update", toolCallId: "existing", status: "in_progress",
 				content: [{ type: "content", content: { type: "text", text: "Retry 2/3 in 5s: rate limited" } }],
 			})
-			const cleared = translateMessage(createApiStatusMessage({ stopReason: "max_tokens" }), sessionState, { existingToolCallId: "existing" })
-			expect(cleared.updates).toHaveLength(0)
+		})
+
+		it("completes an existing call after the request finishes", () => {
 			const completed = translateMessage(createApiStatusMessage({ requestCompleted: true }), sessionState, { existingToolCallId: "existing" })
 			expect(completed.updates[0]).toMatchObject({ sessionUpdate: "tool_call_update", toolCallId: "existing", status: "completed" })
 		})
 
-		it("emits nothing when no failure or retry is current and no call exists", () => {
+		it("emits nothing when no failure or retry is current", () => {
 			const message = createApiStatusMessage({ stopReason: "max_tokens" })
 			const result = translateMessage(message, sessionState)
 			expect(result.updates).toHaveLength(0)
+			const cleared = translateMessage(message, sessionState, { existingToolCallId: "existing" })
+			expect(cleared.updates).toHaveLength(0)
+			expect(cleared.toolCallId).toBe("existing")
 		})
 	})
 

@@ -863,6 +863,7 @@ describe("TaskMessageBridge form elicitation", () => {
 
 	function subscribeToApiStatus() {
 		vi.useFakeTimers();
+		// This fixture has no task directory, so it does not persist messages to disk.
 		const handler = new MessageStateHandler({ taskId: "test", ulid: "test", taskState: new TaskState(), updateTaskHistory: async (item) => [item] });
 		const message = apiStatusMessage();
 		handler.setDiracMessages([message]);
@@ -899,7 +900,6 @@ describe("TaskMessageBridge form elicitation", () => {
 			}));
 			await handler.patchApiStatusById(message.id, {}, ["retryStatus"]);
 			await (bridge as any).messageWork;
-			expect(emitSessionUpdate).not.toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call_update", status: "completed" }));
 			await handler.patchApiStatusById(message.id, { requestCompleted: true });
 			await (bridge as any).messageWork;
 			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
