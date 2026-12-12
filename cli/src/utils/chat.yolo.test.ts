@@ -12,6 +12,7 @@ describe("YOLO approval prompts", () => {
 				card: {
 					id: "auth-failure",
 					header: "API Request Failed",
+					renderType: "text",
 					status: CardStatus.WAITING_FOR_INPUT,
 					requireApproval: true,
 					actions: [{ label: "Retry", value: "approve" }, { label: "Cancel", value: "reject" }],
