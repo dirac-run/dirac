@@ -886,6 +886,31 @@ describe("TaskMessageBridge form elicitation", () => {
 		}
 	});
 
+	it("completes the retry call when the request succeeds", async () => {
+		vi.useFakeTimers();
+		const handler = new MessageStateHandler({ taskId: "test", ulid: "test", taskState: new TaskState(), updateTaskHistory: async (item) => [item] });
+		const message = apiStatusMessage();
+		handler.setDiracMessages([message]);
+		const cleanup: Array<() => void> = [];
+		bridge.subscribeToTaskMessages({ task: { messageStateHandler: handler } } as any, "session-1", sessionState(), vi.fn(), vi.fn(), { value: false }, cleanup);
+		try {
+			await handler.patchApiStatusById(message.id, { retryStatus: { attempt: 1, maxAttempts: 3, delaySec: 2, errorSnippet: "rate limited" } });
+			await (bridge as any).messageWork;
+			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
+				sessionUpdate: "tool_call", toolCallId: "api-status:api-status-1", status: "failed",
+			}));
+			await handler.patchApiStatusById(message.id, {}, ["retryStatus"]);
+			await (bridge as any).messageWork;
+			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
+				sessionUpdate: "tool_call_update", toolCallId: "api-status:api-status-1", status: "completed",
+			}));
+		} finally {
+			cleanup.forEach((fn) => fn());
+			vi.clearAllTimers();
+			vi.useRealTimers();
+		}
+	});
+
 	it("keeps status calls distinct when timestamps collide", async () => {
 		const state = sessionState();
 		const card = questionCard({ id: "collision-card", status: CardStatus.SUCCESS, requireFeedback: false });
