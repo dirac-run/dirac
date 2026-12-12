@@ -464,6 +464,29 @@ describe("numbered prompt actions", () => {
 		app.unmount()
 	})
 
+	it("leaves a command approval digit to Vim while the spinner hides the modal", () => {
+		const handleButtonAction = vi.fn()
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			isSpinnerActive: true,
+			isProcessing: false,
+			pendingAsk: pendingCard({ requireApproval: true, commandApprovalChoices: [{ id: "approve", label: "Approve this command" }] }),
+			handleButtonAction,
+			handleAskShortcuts: vi.fn(() => {
+				handleButtonAction(DiracAskResponse.APPROVE, true, "approve")
+				return true
+			}),
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "1")
+		expect(props.handleVimInput).toHaveBeenCalledWith("1", expect.anything())
+		expect(handleButtonAction).not.toHaveBeenCalled()
+		app.unmount()
+	})
+
 	it("runs Retry in YOLO before Vim Normal mode consumes the digit", () => {
 		const props = createInputProps({
 			textInputRef: { current: "" },
