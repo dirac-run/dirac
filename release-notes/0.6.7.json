@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "version": "0.6.7",
+  "kind": "patch",
+  "announce": true,
+  "sourceTag": "v0.6.6",
+  "analyzedCommit": "020d572943202e44dd9ed01eaed71a71b778e375",
+  "headline": "Updates and improvements",
+  "highlights": [
+    {
+      "id": "feat-7b460b5e",
+      "title": "GPT 6.3 Astra",
+      "category": "feat",
+      "evidence": [
+        "7b460b5ede9659686e4bcf8e476d859820a1a610"
+      ]
+    },
+    {
+      "id": "fix-020d5729",
+      "title": "remove 'save selection' from model switching, selecting is saving",
+      "category": "fix",
+      "evidence": [
+        "020d572943202e44dd9ed01eaed71a71b778e375"
+      ]
+    }
+  ]
+}
