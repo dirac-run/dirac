@@ -222,7 +222,11 @@ export function useChatInputHandler({
 		const shortcutNumber = getActionShortcutNumber(input, key)
 		const promptCard = pendingAsk?.content?.type === DiracMessageType.CARD ? pendingAsk.content.card : null
 		if (shortcutNumber && currentTextInput === "" && !isProcessing && promptCard && hasNumberedOptions(promptCard)) {
-			if (handleAskShortcuts(input, key, currentTextInput)) return
+			if (
+				!(isYoloSuppressed(yolo, pendingAsk) && promptCard.commandApprovalChoices) &&
+				handleAskShortcuts(input, key, currentTextInput)
+			)
+				return
 			const button = uiActionState?.cardButtons?.[shortcutNumber - 1]
 			if (button && !isYoloSuppressed(yolo, pendingAsk)) {
 				handleButtonAction(button.action, true, button.value)
