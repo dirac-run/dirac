@@ -950,6 +950,7 @@ export class Task {
 			ulid: this.ulid,
 			onRetryAttempt: async (attempt: number, maxRetries: number, delay: number, error: any) => {
 				await this.taskMessenger.upsertApiStatus({
+					id: this.messageStateHandler.getLatestApiStatusMessage()?.id,
 					retryStatus: {
 						attempt,
 						maxAttempts: maxRetries,
@@ -1445,6 +1446,7 @@ export class Task {
 				ulid: this.ulid,
 				onRetryAttempt: async (attempt: number, maxRetries: number, delay: number, error: any) => {
 					await this.taskMessenger.upsertApiStatus({
+						id: this.messageStateHandler.getLatestApiStatusMessage()?.id,
 						retryStatus: {
 							attempt,
 							maxAttempts: maxRetries,

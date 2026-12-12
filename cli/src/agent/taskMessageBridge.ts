@@ -101,7 +101,7 @@ export class TaskMessageBridge {
 	private readonly tsUnstableStreamContentLength: Map<string, number> = new Map();
 
 	/** Map message timestamps to toolCallIds to avoid creating duplicate tool calls during streaming */
-	private readonly messageToToolCallId: Map<number, string> = new Map();
+	private readonly messageToToolCallId: Map<number | string, string> = new Map();
 
 	/** Track waiting cards already delivered to ACP interaction IO during the active prompt turn. */
 	private readonly processedInteractionCardKeys: Set<string> = new Set();
@@ -357,6 +357,10 @@ export class TaskMessageBridge {
 		let active = true;
 
 		const onDiracMessagesChanged = (change: DiracMessageChange) => {
+			if (change.message?.content.type === DiracMessageType.API_STATUS) {
+				const content = change.message.content;
+				change = { ...change, message: { ...change.message, content: { ...content, status: { ...content.status } } } };
+			}
 			void this.queueMessageWork(
 				() =>
 					this.handleDiracMessagesChanged(
@@ -1124,7 +1128,8 @@ export class TaskMessageBridge {
 		} else {
 			// For non-streaming messages (cards, checkpoints, api status), use the full translator
 			// Check if we already have a toolCallId for this message (from a previous partial update)
-			const existingToolCallId = this.messageToToolCallId.get(messageKey);
+			const toolCallKey = message.content.type === DiracMessageType.API_STATUS ? `api-status:${message.id}` : messageKey;
+			const existingToolCallId = this.messageToToolCallId.get(toolCallKey);
 
 			const result = translateMessage(message, sessionState, {
 				existingToolCallId,
@@ -1147,8 +1152,8 @@ export class TaskMessageBridge {
 
 			// Track the toolCallId for this message so subsequent updates reuse it
 			if (result.toolCallId) {
-				this.messageToToolCallId.set(messageKey, result.toolCallId);
-			}
+				this.messageToToolCallId.set(toolCallKey, result.toolCallId);
+			} else if (message.content.type === DiracMessageType.API_STATUS) this.messageToToolCallId.delete(toolCallKey);
 
 			if (result.requiresPermission) {
 				handledInlineInteraction = true;

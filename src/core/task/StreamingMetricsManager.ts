@@ -81,7 +81,7 @@ export class StreamingMetricsManager {
 	}
 
 	/** Persist current metrics to the api_status dirac message. */
-	async updateApiReqMsgFromMetrics(cancelReason?: DiracApiReqCancelReason, streamingFailedMessage?: string, archiveForRetry = false): Promise<void> {
+	async updateApiReqMsgFromMetrics(cancelReason?: DiracApiReqCancelReason, streamingFailedMessage?: string, archiveForRetry = false, requestCompleted = false): Promise<void> {
 		const modelInfo = this.api.getModel().info
 		const contextWindow = modelInfo.contextWindow
 		const totalTokens =
@@ -107,6 +107,7 @@ export class StreamingMetricsManager {
 			contextWindow,
 			contextUsagePercentage,
 			archiveForRetry,
+			requestCompleted,
 		})
 	}
 
