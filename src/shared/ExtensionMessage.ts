@@ -395,6 +395,8 @@ export interface DiracApiReqInfo {
 
 	cancelReason?: DiracApiReqCancelReason
 	streamingFailedMessage?: string
+	/** Set once the response stream ended without failure or cancellation. */
+	requestCompleted?: boolean
 	/** Provider finish reason for the most recent model response. */
 	stopReason?: string
 	retryStatus?: {

@@ -159,7 +159,7 @@ export function translateMessage(
 
 /**
  * Translate an API_STATUS message: a call while a retry or failure is current,
- * completing a call already emitted once that status has cleared.
+ * completing a call already emitted once the request succeeds.
  */
 function translateApiStatusMessage(
 	id: string | number,
@@ -172,9 +172,10 @@ function translateApiStatusMessage(
 		: retry && `Retry ${retry.attempt}/${retry.maxAttempts}${retry.delaySec ? ` in ${retry.delaySec}s` : ""}${retry.errorSnippet ? `: ${retry.errorSnippet}` : ""}`
 	const existing = options?.existingToolCallId
 	if (!text) {
-		return existing
+		if (!existing) return { updates: [] }
+		return status.requestCompleted
 			? { updates: [{ sessionUpdate: "tool_call_update", toolCallId: existing, status: "completed" }] }
-			: { updates: [] }
+			: { updates: [], toolCallId: existing }
 	}
 	const toolCallId = existing ?? `api-status:${id}`
 	return {
