@@ -441,6 +441,29 @@ describe("numbered prompt actions", () => {
 		({ id: "card", ts: 1, content: { type: DiracMessageType.CARD, card: { id: "card", ...card } } }) as ChatInputProps["pendingAsk"]
 	const retryPrompt = pendingCard({ requireApproval: true, actions })
 
+	it("leaves a hidden command approval digit to Vim in YOLO", () => {
+		const handleButtonAction = vi.fn()
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			yolo: true,
+			pendingAsk: pendingCard({ requireApproval: true, commandApprovalChoices: [{ id: "approve", label: "Approve this command" }] }),
+			isYoloSuppressed,
+			handleButtonAction,
+			handleAskShortcuts: vi.fn(() => {
+				handleButtonAction(DiracAskResponse.APPROVE, true, "approve")
+				return true
+			}),
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "1")
+		expect(props.handleVimInput).toHaveBeenCalledWith("1", expect.anything())
+		expect(handleButtonAction).not.toHaveBeenCalled()
+		app.unmount()
+	})
+
 	it("runs Retry in YOLO before Vim Normal mode consumes the digit", () => {
 		const props = createInputProps({
 			textInputRef: { current: "" },
