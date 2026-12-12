@@ -304,6 +304,18 @@ describe("SessionConfigManager task runtime behavior", () => {
 		expect(runtime.actModeApiModelId).toBe("gpt-6-astra")
 	})
 
+	it.each(["openai-native", "openai-codex"] as const)("offers GPT-6.3 Astra on %s", async (provider) => {
+		const manager = new SessionConfigManager()
+		const runtime = linkedDeepSeekRuntime()
+		const currentSession = session()
+		await manager.applyProviderConfigOption(currentSession, provider, runtime)
+
+		const model = selectOption(await manager.getSessionConfigOptions(currentSession, runtime), "model")
+		expect(optionValues(model)).toContain("gpt-6.3-astra")
+		await manager.applyModelConfigOption(currentSession, "gpt-6.3-astra", runtime)
+		expect(runtime.actModeApiModelId).toBe("gpt-6.3-astra")
+	})
+
 	it("does not carry a source model into a permissive target provider catalog", async () => {
 		const manager = new SessionConfigManager()
 		const runtime = linkedDeepSeekRuntime()

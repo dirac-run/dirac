@@ -109,6 +109,23 @@ export const GPT_6_1_SOL_TIERS = [
 	},
 ]
 
+export const GPT_6_3_ASTRA_TIERS = [
+	{
+		contextWindow: 272_000,
+		inputPrice: 8,
+		outputPrice: 40,
+		cacheWritesPrice: 10,
+		cacheReadsPrice: 0.4,
+	},
+	{
+		contextWindow: Number.MAX_SAFE_INTEGER,
+		inputPrice: 16,
+		outputPrice: 60,
+		cacheWritesPrice: 20,
+		cacheReadsPrice: 0.8,
+	},
+]
+
 export const GPT_6_1_TERRA_TIERS = [
 	{
 		contextWindow: 272_000,

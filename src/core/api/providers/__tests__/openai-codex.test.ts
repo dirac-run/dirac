@@ -96,7 +96,7 @@ describe("OpenAiCodexHandler persisted reasoning", () => {
 		requests[0].service_tier.should.equal("priority")
 	})
 
-	for (const modelId of ["gpt-6.2-astra", "gpt-6.2-sol"]) {
+	for (const modelId of ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]) {
 		it(`sends ${modelId} with Fast mode and persisted reasoning`, async () => {
 			const handler = createHandler(modelId, { inferenceSpeed: "fast" })
 			const requests: any[] = []
@@ -110,7 +110,7 @@ describe("OpenAiCodexHandler persisted reasoning", () => {
 			requests[0].service_tier.should.equal("priority")
 			requests[0].reasoning.context.should.equal("all_turns")
 			requests[0].store.should.equal(false)
-			if (modelId === "gpt-6.2-sol") requests[0].reasoning.effort.should.equal("medium")
+			if (modelId !== "gpt-6.2-astra") requests[0].reasoning.effort.should.equal("medium")
 		})
 	}
 

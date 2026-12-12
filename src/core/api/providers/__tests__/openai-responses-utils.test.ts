@@ -1,4 +1,5 @@
 import "should"
+import { openAiNativeModels } from "@shared/api"
 import { expect } from "chai"
 import {
 	buildResponseCreateParams,
@@ -29,6 +30,34 @@ describe("yieldUsage", () => {
 		chunks[0].reasoningTokens.should.equal(20)
 		expect(chunks[0].totalCost).to.be.approximately(0.00016, 1e-12)
 	})
+
+	for (const [inputTokens, standardCost] of [
+		[272_000, 2.084],
+		[272_001, 4.148016],
+	] as const) {
+		for (const [serviceTier, multiplier] of [
+			["default", 1],
+			["fast", 2],
+		] as const) {
+			it(`prices GPT-6.3 Astra cache usage at ${inputTokens} input tokens on the ${serviceTier} tier`, async () => {
+				const usage = {
+					input_tokens: inputTokens,
+					output_tokens: 1_000,
+					input_tokens_details: { cached_tokens: 20_000, cache_write_tokens: 10_000 },
+				}
+				const { value: chunk } = await yieldUsage(
+					openAiNativeModels["gpt-6.3-astra"],
+					usage,
+					undefined,
+					serviceTier,
+				).next()
+				expect(chunk.inputTokens).to.equal(inputTokens - 30_000)
+				expect(chunk.cacheWriteTokens).to.equal(10_000)
+				expect(chunk.cacheReadTokens).to.equal(20_000)
+				expect(chunk.totalCost).to.be.closeTo(standardCost * multiplier, 1e-10)
+			})
+		}
+	}
 })
 
 

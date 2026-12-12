@@ -7,6 +7,7 @@ import {
 	GPT_5_4_PRO_TIERS,
 	GPT_6_1_SOL_TIERS,
 	GPT_6_1_TERRA_TIERS,
+	GPT_6_3_ASTRA_TIERS,
 	GPT_6_LUNA_TIERS,
 	GPT_6_SOL_TIERS,
 } from "./shared-tiers"
@@ -89,6 +90,19 @@ export const openAiNativeModels = {
 		cacheReadsPrice: 0.5,
 		cacheWritesPrice: 6.25,
 		apiFormat: ApiFormat.OPENAI_RESPONSES,
+		supportsPersistedReasoning: true,
+	},
+	"gpt-6.3-astra": {
+		...MODEL_CAPABILITIES["gpt-6.3-astra"],
+		supportsPromptCache: true,
+		supportsFastMode: true,
+		fastModePriceMultiplier: 2,
+		inputPrice: 8,
+		outputPrice: 40,
+		cacheReadsPrice: 0.4,
+		cacheWritesPrice: 10,
+		apiFormat: ApiFormat.OPENAI_RESPONSES,
+		tiers: GPT_6_3_ASTRA_TIERS,
 		supportsPersistedReasoning: true,
 	},
 	"gpt-6.2-astra": {

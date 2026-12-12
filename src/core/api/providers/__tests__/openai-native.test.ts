@@ -67,10 +67,14 @@ describe("OpenAiNativeHandler persisted reasoning", () => {
 		createStub.firstCall.args[0].service_tier.should.equal("fast")
 	})
 
-	for (const modelId of ["gpt-6.2-astra", "gpt-6.2-sol"]) {
+	for (const modelId of ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]) {
 		it(`sends ${modelId} with Fast mode and persisted reasoning`, async () => {
 			const createStub = sinon.stub().resolves(createAsyncIterable())
-			const handler = createHandler(createStub, { modelId, inferenceSpeed: "fast" })
+			const handler = createHandler(createStub, {
+				modelId,
+				inferenceSpeed: "fast",
+				reasoningEffort: modelId === "gpt-6.3-astra" ? "none" : undefined,
+			})
 
 			await drain(
 				handler.createMessage(
@@ -89,7 +93,7 @@ describe("OpenAiNativeHandler persisted reasoning", () => {
 			params.service_tier.should.equal("fast")
 			params.previous_response_id.should.equal("resp_123")
 			params.reasoning.context.should.equal("all_turns")
-			if (modelId === "gpt-6.2-sol") params.reasoning.effort.should.equal("medium")
+			if (modelId !== "gpt-6.2-astra") params.reasoning.effort.should.equal("medium")
 		})
 	}
 

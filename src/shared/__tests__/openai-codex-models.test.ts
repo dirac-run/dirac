@@ -1,11 +1,8 @@
+import { expect } from "chai"
 import { describe, it } from "mocha"
 import "should"
-import {
-	openAiCodexDefaultModelId,
-	openAiCodexModels,
-	openAiNativeDefaultModelId,
-	openAiNativeModels,
-} from "../api"
+import { openAiCodexDefaultModelId, openAiCodexModels, openAiNativeDefaultModelId, openAiNativeModels } from "../api"
+import { ApiFormat } from "../proto/dirac/models"
 
 describe("openAiCodexModels", () => {
 	it("includes supported GPT-5 and GPT-6 variants available through ChatGPT Codex auth", () => {
@@ -16,6 +13,7 @@ describe("openAiCodexModels", () => {
 			"gpt-5.4-nano",
 			"gpt-5.4-pro",
 			"gpt-5.6-sol",
+			"gpt-6.3-astra",
 			"gpt-6.2-astra",
 			"gpt-6.2-sol",
 			"gpt-6-astra",
@@ -26,6 +24,27 @@ describe("openAiCodexModels", () => {
 			"gpt-5.6-terra",
 			"gpt-5.6-luna",
 		])
+	})
+
+	it("registers GPT-6.3 Astra as a Responses model on both providers", () => {
+		const native = openAiNativeModels["gpt-6.3-astra"]
+		const codex = openAiCodexModels["gpt-6.3-astra"]
+		for (const model of [native, codex]) {
+			expect(model).to.include({
+				name: "GPT-6.3 Astra",
+				contextWindow: 1_050_000,
+				maxTokens: 128_000,
+				defaultReasoningEffort: "medium",
+				supportsImages: true,
+				supportsStrictTools: true,
+				supportsPromptCache: true,
+				supportsFastMode: true,
+				apiFormat: ApiFormat.OPENAI_RESPONSES,
+			})
+			expect(model.reasoningEffortOptions).to.deep.equal(["low", "medium", "high", "xhigh", "max"])
+		}
+		codex.inputPrice.should.equal(0)
+		codex.outputPrice.should.equal(0)
 	})
 
 	for (const [modelId, inputPrice, cacheReadsPrice, outputPrice, previousModelId] of [
