@@ -72,6 +72,7 @@ import {
 	calculateChatLayoutRows,
 	calculateGoalSummaryRows,
 	calculatePermissionModalLayout,
+	DRAFT_CHOICE_HINT,
 	shouldShowGoalFooter,
 } from "../utils/chat-layout"
 import { createDiffLayout } from "../utils/diff-layout"
@@ -94,7 +95,7 @@ import { GoalSummary } from "./GoalSummary"
 import { HelpPanelContent } from "./HelpPanelContent"
 import { HistoryPanelContent } from "./HistoryPanelContent"
 import { OpenAiCodexUsagePanel } from "./OpenAiCodexUsagePanel"
-import { PermissionModal } from "./PermissionModal"
+import { hasNumberedOptions, PermissionModal } from "./PermissionModal"
 import { SettingsPanelContent } from "./SettingsPanelContent"
 import { commitInteractiveSetting } from "./settings/settingsTransaction"
 import { SkillsPanelContent } from "./SkillsPanelContent"
@@ -456,7 +457,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
 			? pendingAsk.content.card
 			: null
 	const permissionModalLayout = calculatePermissionModalLayout(
-		terminalColumns, terminalRows, permissionCard?.commandApprovalChoices?.map((choice) => choice.label),
+		terminalColumns,
+		terminalRows,
+		permissionCard?.commandApprovalChoices?.map((choice) => choice.label),
+		permissionCard && hasNumberedOptions(permissionCard) ? DRAFT_CHOICE_HINT : "",
 	)
 
 	// Feedback and approval cards also open at the beginning of their body.

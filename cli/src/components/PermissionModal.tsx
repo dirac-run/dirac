@@ -2,6 +2,7 @@ import { styles, theme } from "../constants/theme"
 import { Card as CardType } from "@shared/ExtensionMessage"
 import { Box, Text } from "ink"
 import React from "react"
+import { DRAFT_CHOICE_HINT } from "../utils/chat-layout"
 import { clipTextToWindow } from "../utils/text-clipping"
 import { Markdown } from "./modular-ui/Markdown"
 import { cardBodyForDisplay } from "../utils/card-body"
@@ -73,9 +74,11 @@ function hasActionRow(card: CardType): boolean {
 	return !!(card.requireFeedback || (card.requireApproval && !card.commandApprovalChoices)) && (card.actions?.length ?? 0) > 0
 }
 
-function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: number, hasDraft: boolean): React.ReactNode {
-	const hasNumberedOptions = (card.requireApproval && !!card.commandApprovalChoices) || hasActionRow(card)
-	const canScrollUp = scrollOffset < maxScrollOffset
+export function hasNumberedOptions(card: CardType): boolean {
+	return (card.requireApproval && !!card.commandApprovalChoices) || hasActionRow(card)
+}
+
+function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: number, hasDraft: boolean): React.ReactNode {	const canScrollUp = scrollOffset < maxScrollOffset
 	const canScrollDown = scrollOffset > 0
 
 	return (
@@ -111,7 +114,7 @@ function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: num
 					))}
 				</Text>
 			)}
-			{hasDraft && hasNumberedOptions && <Text color={theme.muted}>Clear your draft to choose.</Text>}
+			{hasDraft && hasNumberedOptions(card) && <Text color={theme.muted}>{DRAFT_CHOICE_HINT}</Text>}
 			{card.requireFeedback && (!card.actions || card.actions.length === 0) && (
 				<Text color={theme.muted}>Type response and press Enter</Text>
 			)}
