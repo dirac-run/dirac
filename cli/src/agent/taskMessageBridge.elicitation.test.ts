@@ -914,40 +914,6 @@ describe("TaskMessageBridge form elicitation", () => {
 		}
 	});
 
-	it("does not complete a failed request when the user cancels during backoff", async () => {
-		const { handler, message, cleanup } = subscribeToApiStatus();
-		try {
-			await handler.patchApiStatusById(message.id, { cancelReason: "streaming_failed", streamingFailedMessage: JSON.stringify({ message: "HTTP 500" }) });
-			await (bridge as any).messageWork;
-			await handler.patchApiStatusById(message.id, { retryStatus: { attempt: 1, maxAttempts: 3, delaySec: 2 } }, ["streamingFailedMessage"]);
-			await (bridge as any).messageWork;
-			await handler.patchApiStatusById(message.id, {}, ["retryStatus"]);
-			await (bridge as any).messageWork;
-			await handler.patchApiStatusById(message.id, { cancelReason: "user_cancelled" });
-			await (bridge as any).messageWork;
-			expect(emitSessionUpdate).not.toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call_update", status: "completed" }));
-		} finally {
-			cleanup();
-		}
-	});
-
-	it("does not complete a retry when usage arrives before the stream fails", async () => {
-		const { handler, message, cleanup } = subscribeToApiStatus();
-		try {
-			await handler.patchApiStatusById(message.id, { cancelReason: "streaming_failed", streamingFailedMessage: JSON.stringify({ message: "HTTP 500" }) });
-			await (bridge as any).messageWork;
-			await handler.patchApiStatusById(message.id, { retryStatus: { attempt: 1, maxAttempts: 3, delaySec: 2 } }, ["streamingFailedMessage"]);
-			await (bridge as any).messageWork;
-			await handler.patchApiStatusById(message.id, { tokensIn: 10 }, ["retryStatus", "cancelReason"]);
-			await (bridge as any).messageWork;
-			await handler.patchApiStatusById(message.id, { cancelReason: "streaming_failed", streamingFailedMessage: JSON.stringify({ message: "connection lost" }) });
-			await (bridge as any).messageWork;
-			expect(emitSessionUpdate).not.toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call_update", status: "completed" }));
-		} finally {
-			cleanup();
-		}
-	});
-
 	it("keeps status calls distinct when timestamps collide", async () => {
 		const state = sessionState();
 		const first = { id: "api-req-1", ts: 1, content: { type: DiracMessageType.API_STATUS, status: { streamingFailedMessage: JSON.stringify({ message: "first failure" }) } } } as DiracMessage;

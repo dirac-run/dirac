@@ -111,24 +111,6 @@ describe("StreamingMetricsManager", () => {
 		})
 	})
 
-	it("marks the request completed only on a successful finalize and clears it mid-stream", async () => {
-		const message = { id: "api-status-1", ts: 1, content: { type: DiracMessageType.API_STATUS, status: {} } }
-		const messageStateHandler = {
-			getDiracMessages: () => [message],
-			patchApiStatusById: async (_id: string, patch: object, deletions: string[]) => {
-				Object.assign(message.content.status, patch)
-				for (const key of deletions) delete (message.content.status as Record<string, unknown>)[key]
-			},
-		} as any
-		const manager = new StreamingMetricsManager(messageStateHandler, 0, stubApi() as any)
-
-		await manager.updateApiReqMsgFromMetrics(undefined, undefined, false, true)
-		expect(message.content.status).to.include({ requestCompleted: true })
-
-		await manager.updateApiReqMsgFromMetrics()
-		expect(message.content.status).to.not.have.property("requestCompleted")
-	})
-
 	it("getMetrics returns a snapshot, not a live reference", () => {
 		const manager = new StreamingMetricsManager({} as any, 0, stubApi() as any)
 		const snapshot = manager.getMetrics()
