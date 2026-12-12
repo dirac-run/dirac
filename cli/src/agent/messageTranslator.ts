@@ -9,6 +9,7 @@
  */
 
 import type * as acp from "@agentclientprotocol/sdk"
+import { DiracError } from "@/services/error/DiracError"
 import { isSuccessfulTaskCompletionCard } from "@shared/cardIdentity"
 import type { DiracMessage } from "@shared/ExtensionMessage"
 import { CardStatus, DiracMessageType, isFinalStatus } from "@shared/ExtensionMessage"
@@ -142,8 +143,23 @@ export function translateMessage(
 		requiresPermission = cardResult.requiresPermission ?? false
 		permissionRequest = cardResult.permissionRequest
 		toolCallId = cardResult.toolCallId
-	} else if (message.content.type === DiracMessageType.API_STATUS || message.content.type === DiracMessageType.CHECKPOINT) {
-		// API status and checkpoint messages produce no ACP updates
+	} else if (message.content.type === DiracMessageType.API_STATUS) {
+		const status = message.content.status
+		const retry = status.retryStatus
+		const text = status.streamingFailedMessage
+			? DiracError.parse(status.streamingFailedMessage)?.toDisplayMessage()
+			: retry && `Retry ${retry.attempt}/${retry.maxAttempts}${retry.delaySec ? ` in ${retry.delaySec}s` : ""}${retry.errorSnippet ? `: ${retry.errorSnippet}` : ""}`
+		if (text) {
+			toolCallId = options?.existingToolCallId ?? `api-status:${message.id}`
+			updates.push({
+				sessionUpdate: options?.existingToolCallId ? "tool_call_update" : "tool_call",
+				toolCallId,
+				title: "API Error",
+				status: "failed",
+				content: [{ type: "content", content: { type: "text", text } }],
+				rawOutput: { body: text },
+			})
+		}
 	}
 
 	return {

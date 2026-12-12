@@ -556,6 +556,25 @@ describe("messageTranslator (Modular Architecture)", () => {
 	})
 
 	describe("translateMessage - API Status", () => {
+		it("shows a provider failure in the tool call content", () => {
+			const message = createApiStatusMessage({ streamingFailedMessage: JSON.stringify({ message: "OpenRouter API key is required" }) } as any)
+			const result = translateMessage(message, sessionState)
+			expect(result.updates[0]).toMatchObject({
+				sessionUpdate: "tool_call", toolCallId: "api-status:msg-id", title: "API Error", status: "failed",
+				content: [{ type: "content", content: { type: "text", text: expect.stringContaining("OpenRouter API key is required") } }],
+				rawOutput: { body: expect.stringContaining("OpenRouter API key is required") },
+			})
+		})
+
+		it("updates the existing call with retry details", () => {
+			const message = createApiStatusMessage({ retryStatus: { attempt: 2, maxAttempts: 3, delaySec: 5, errorSnippet: "rate limited" } } as any)
+			const result = translateMessage(message, sessionState, { existingToolCallId: "existing" })
+			expect(result.updates[0]).toMatchObject({
+				sessionUpdate: "tool_call_update", toolCallId: "existing",
+				content: [{ type: "content", content: { type: "text", text: "Retry 2/3 in 5s: rate limited" } }],
+			})
+		})
+
 		it("should skip API_STATUS messages", () => {
 			const message = createApiStatusMessage("started")
 			const result = translateMessage(message, sessionState)
