@@ -67,12 +67,11 @@ import { useIsSpinnerActive } from "../hooks/useStateSubscriber"
 import { useTerminalSize } from "../hooks/useTerminalSize"
 import { CliPanelType } from "../types"
 import { cardBodyForDisplay } from "../utils/card-body"
-import { expandPastedTexts, getAskPromptType, isYoloSuppressed, parseAskOptions } from "../utils/chat"
+import { expandPastedTexts, getActionShortcutNumber, getAskPromptType, isYoloSuppressed, parseAskOptions } from "../utils/chat"
 import {
 	calculateChatLayoutRows,
 	calculateGoalSummaryRows,
 	calculatePermissionModalLayout,
-	DRAFT_CHOICE_HINT,
 	shouldShowGoalFooter,
 } from "../utils/chat-layout"
 import { createDiffLayout } from "../utils/diff-layout"
@@ -95,7 +94,7 @@ import { GoalSummary } from "./GoalSummary"
 import { HelpPanelContent } from "./HelpPanelContent"
 import { HistoryPanelContent } from "./HistoryPanelContent"
 import { OpenAiCodexUsagePanel } from "./OpenAiCodexUsagePanel"
-import { hasNumberedOptions, PermissionModal } from "./PermissionModal"
+import { PermissionModal } from "./PermissionModal"
 import { SettingsPanelContent } from "./SettingsPanelContent"
 import { commitInteractiveSetting } from "./settings/settingsTransaction"
 import { SkillsPanelContent } from "./SkillsPanelContent"
@@ -457,10 +456,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 			? pendingAsk.content.card
 			: null
 	const permissionModalLayout = calculatePermissionModalLayout(
-		terminalColumns,
-		terminalRows,
-		permissionCard?.commandApprovalChoices?.map((choice) => choice.label),
-		permissionCard && hasNumberedOptions(permissionCard) ? DRAFT_CHOICE_HINT : "",
+		terminalColumns, terminalRows, permissionCard?.commandApprovalChoices?.map((choice) => choice.label),
 	)
 
 	// Feedback and approval cards also open at the beginning of their body.
@@ -760,8 +756,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 			if (card.requireFeedback) {
 				const options = card.actions?.map((a) => a.label) || []
 				if (options.length > 0) {
-					const num = Number.parseInt(input, 10)
-					if (!Number.isNaN(num) && num >= 1 && num <= options.length) {
+					const num = getActionShortcutNumber(input, key)
+					if (num && num <= options.length) {
 						handleButtonAction(UIActionButtonType.UTILITY, false, card.actions![num - 1].value)
 						return true
 					}
@@ -1081,7 +1077,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
 				bodyColumns={permissionModalLayout.bodyColumns}
 				bodyLines={permissionModalLayout.bodyLines}
 				card={permissionCard}
-				hasDraft={textInput !== ""}
 				height={permissionModalLayout.height}
 				maxScrollOffset={scrollableCardMaxOffset}
 				scrollOffset={permissionCardScrollOffset}

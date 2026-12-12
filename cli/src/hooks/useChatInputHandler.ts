@@ -3,6 +3,7 @@ import type { GoalStatus } from "@shared/goal"
 import { useInput } from "ink"
 import { SHIFT_ENTER_SEQUENCES } from "../constants/keyboard"
 import { getVisibleGlobalActionButtons } from "../utils/action-buttons"
+import { getActionShortcutNumber, hasNumberedOptions } from "../utils/chat"
 import { readImageFromClipboard } from "../utils/clipboard-image"
 import { moveCursorDown, moveCursorUp } from "../utils/cursor"
 import { extractMentionQuery, insertMention } from "../utils/file-search"
@@ -217,34 +218,15 @@ export function useChatInputHandler({
 			return
 		}
 
-		// Numbered actions belong to the waiting prompt, so Vim Normal mode must not consume them.
-		if (currentTextInput === "" && /^[1-9]$/.test(input) && handleAskShortcuts(input, key, currentTextInput)) return
-
-		const currentUiActionState = uiActionState || {}
-		const globalButtons = getVisibleGlobalActionButtons(currentUiActionState.globalButtons || [])
-		const buttons = [...globalButtons, ...(currentUiActionState.cardButtons || [])]
-
-		if (
-			buttons.length > 0 &&
-			!isProcessing &&
-			currentTextInput === "" &&
-			(!pendingAsk || !isYoloSuppressed(yolo, pendingAsk))
-		) {
-			const num = Number.parseInt(input, 10)
-			if (!Number.isNaN(num) && num >= 1 && num <= buttons.length) {
-				handleButtonAction(buttons[num - 1].action, true, buttons[num - 1].value)
+		// A prompt that displays numbers owns them, so Vim Normal mode must not consume the digits.
+		const shortcutNumber = getActionShortcutNumber(input, key)
+		const promptCard = pendingAsk?.content?.type === DiracMessageType.CARD ? pendingAsk.content.card : null
+		if (shortcutNumber && currentTextInput === "" && !isProcessing && promptCard && hasNumberedOptions(promptCard)) {
+			if (handleAskShortcuts(input, key, currentTextInput)) return
+			const button = uiActionState?.cardButtons?.[shortcutNumber - 1]
+			if (button && !isYoloSuppressed(yolo, pendingAsk)) {
+				handleButtonAction(button.action, true, button.value)
 				return
-			}
-		}
-
-		const card = pendingAsk?.content?.type === DiracMessageType.CARD ? pendingAsk.content.card : null
-		if (currentTextInput === "" && !isProcessing) {
-			if (card?.actions && card.actions.length > 0) {
-				const num = Number.parseInt(input, 10)
-				if (!Number.isNaN(num) && num >= 1 && num <= card.actions.length) {
-					handleButtonAction(UIActionButtonType.UTILITY, false, card.actions[num - 1].value)
-					return
-				}
 			}
 		}
 
@@ -380,6 +362,32 @@ export function useChatInputHandler({
 						setTextInput(savedInput)
 						setCursorPos(savedInput.length)
 					}
+					return
+				}
+			}
+		}
+
+		const currentUiActionState = uiActionState || {}
+		const globalButtons = getVisibleGlobalActionButtons(currentUiActionState.globalButtons || [])
+		const buttons = [...globalButtons, ...(currentUiActionState.cardButtons || [])]
+
+		if (
+			buttons.length > 0 &&
+			!isProcessing &&
+			currentTextInput === "" &&
+			(!pendingAsk || !isYoloSuppressed(yolo, pendingAsk))
+		) {
+			if (shortcutNumber && shortcutNumber <= buttons.length) {
+				handleButtonAction(buttons[shortcutNumber - 1].action, true, buttons[shortcutNumber - 1].value)
+				return
+			}
+		}
+
+		const card = pendingAsk?.content?.type === DiracMessageType.CARD ? pendingAsk.content.card : null
+		if (currentTextInput === "" && !isProcessing) {
+			if (card?.actions && card.actions.length > 0) {
+				if (shortcutNumber && shortcutNumber <= card.actions.length) {
+					handleButtonAction(UIActionButtonType.UTILITY, false, card.actions[shortcutNumber - 1].value)
 					return
 				}
 			}

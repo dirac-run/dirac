@@ -4,11 +4,11 @@ import React from "react"
 import stripAnsi from "strip-ansi"
 import { describe, expect, it } from "vitest"
 import { PermissionModal } from "./PermissionModal"
-import { calculatePermissionModalLayout, DRAFT_CHOICE_HINT } from "../utils/chat-layout"
+import { calculatePermissionModalLayout } from "../utils/chat-layout"
 
 const path = "src/features/permissions/a-long-directory-name/a-very-long-file-name-that-should-wrap-without-truncation.txt"
 
-function renderModal(overrides: Partial<Card>, width = 90, hasDraft = false): string {
+function renderModal(overrides: Partial<Card>, width = 90): string {
 	const card: Card = {
 		id: "permission",
 		header: "Permission Request",
@@ -26,7 +26,6 @@ function renderModal(overrides: Partial<Card>, width = 90, hasDraft = false): st
 			bodyLines: 5,
 			scrollOffset: 0,
 			maxScrollOffset: 0,
-			hasDraft,
 		}),
 	)
 	const frame = stripAnsi(view.lastFrame() ?? "")
@@ -134,35 +133,6 @@ describe("PermissionModal body rendering", () => {
 		expect(frame).toContain("1 Retry")
 		expect(frame).toContain("2 Cancel")
 		expect(frame).not.toContain("deny")
-	})
-
-	it("tells the user to clear a draft before choosing numbered actions", () => {
-		const card: Partial<Card> = { renderType: "text", actions: [{ label: "Retry", value: "approve" }, { label: "Cancel", value: "reject" }] }
-		expect(renderModal(card, 90, true)).toContain("Clear your draft to choose.")
-		expect(renderModal(card)).not.toContain("Clear your draft")
-	})
-
-	it.each([[100, 40], [60, 24], [40, 20]])("keeps actions and the draft hint inside a long prompt at %i×%i", (columns, rows) => {
-		const card: Card = {
-			id: "failed", header: "API Request Failed", status: CardStatus.WAITING_FOR_INPUT, requireApproval: true,
-			renderType: "text", body: "failure detail\n".repeat(60),
-			actions: [{ label: "Retry", value: "approve" }, { label: "Cancel", value: "reject" }],
-		}
-		const layout = calculatePermissionModalLayout(columns, rows, [], DRAFT_CHOICE_HINT)
-		const frameFor = (hasDraft: boolean) => {
-			const view = render(<PermissionModal card={card} {...layout} scrollOffset={0} maxScrollOffset={60} hasDraft={hasDraft} />)
-			const frame = stripAnsi(view.lastFrame() ?? "")
-			view.unmount()
-			return frame
-		}
-		const withDraft = frameFor(true)
-		const lines = withDraft.split("\n")
-		expect(lines).toHaveLength(layout.height)
-		expect(lines.at(-1)).toContain("╰")
-		expect(withDraft.replace(/[\s│]/g, "")).toContain(DRAFT_CHOICE_HINT.replace(/\s/g, ""))
-		expect(withDraft.replace(/[\s│]/g, "")).toContain("1Retry")
-		const bodyRows = (frame: string) => frame.split("\n").filter((line) => line.includes("failure detail")).length
-		expect(bodyRows(withDraft)).toBe(bodyRows(frameFor(false)))
 	})
 
 	it("preserves plain text descriptions", () => {

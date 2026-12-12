@@ -2,7 +2,7 @@ import type { Key } from "ink"
 import { render } from "ink-testing-library"
 // biome-ignore lint/correctness/noUnusedImports: Vitest transforms this test with the classic JSX runtime.
 import React from "react"
-import { UIActionButtonType } from "@shared/ExtensionMessage"
+import { DiracMessageType, UIActionButtonType } from "@shared/ExtensionMessage"
 import { DiracAskResponse } from "@shared/WebviewMessage"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createInputViewport } from "../utils/input-viewport"
@@ -424,10 +424,21 @@ describe("useChatInputHandler arrow navigation", () => {
 })
 
 describe("numbered prompt actions", () => {
+	const actions = [
+		{ label: "Retry", value: DiracAskResponse.APPROVE, primary: true },
+		{ label: "Cancel", value: DiracAskResponse.REJECT },
+	]
 	const cardButtons = [
 		{ label: "Retry", action: UIActionButtonType.APPROVE, value: DiracAskResponse.APPROVE, primary: true },
 		{ label: "Cancel", action: UIActionButtonType.REJECT, value: DiracAskResponse.REJECT },
 	]
+	const approvalButtons = [
+		{ label: "Approve", action: UIActionButtonType.APPROVE, primary: true },
+		{ label: "Reject", action: UIActionButtonType.REJECT, style: "secondary" as const },
+	]
+	const pendingCard = (card: Record<string, unknown>) =>
+		({ id: "card", ts: 1, content: { type: DiracMessageType.CARD, card: { id: "card", ...card } } }) as ChatInputProps["pendingAsk"]
+	const retryPrompt = pendingCard({ requireApproval: true, actions })
 
 	it.each([
 		{ input: "1", action: UIActionButtonType.APPROVE, value: DiracAskResponse.APPROVE },
@@ -437,6 +448,7 @@ describe("numbered prompt actions", () => {
 			textInputRef: { current: "" },
 			cursorPosRef: { current: 0 },
 			uiActionState: { cardButtons },
+			pendingAsk: retryPrompt,
 			handleVimInput: vi.fn(() => true),
 			isVimNormal: true,
 		})
@@ -447,11 +459,12 @@ describe("numbered prompt actions", () => {
 		app.unmount()
 	})
 
-	it("leaves the digit to the composer when a draft exists", () => {
+	it("leaves the digit to Vim when a draft exists", () => {
 		const props = createInputProps({
 			textInputRef: { current: "draft" },
 			cursorPosRef: { current: 5 },
 			uiActionState: { cardButtons },
+			pendingAsk: retryPrompt,
 			handleVimInput: vi.fn(() => true),
 			isVimNormal: true,
 		})
@@ -459,6 +472,39 @@ describe("numbered prompt actions", () => {
 		pressKey({}, "2")
 		expect(props.handleButtonAction).not.toHaveBeenCalled()
 		expect(props.handleVimInput).toHaveBeenCalled()
+		app.unmount()
+	})
+
+	it("keeps Vim counts for a y/n approval card with no listed actions", () => {
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			uiActionState: { cardButtons: approvalButtons },
+			pendingAsk: pendingCard({ requireApproval: true }),
+			handleVimInput: vi.fn(() => true),
+			isVimNormal: true,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey({}, "1")
+		expect(props.handleVimInput).toHaveBeenCalledOnce()
+		expect(props.handleButtonAction).not.toHaveBeenCalled()
+		app.unmount()
+	})
+
+	it.each([
+		{ keys: {}, input: "2 kittens" },
+		{ keys: { ctrl: true }, input: "2" },
+		{ keys: { meta: true }, input: "2" },
+	])("ignores $input with $keys so only a plain single digit picks an action", ({ keys, input }) => {
+		const props = createInputProps({
+			textInputRef: { current: "" },
+			cursorPosRef: { current: 0 },
+			uiActionState: { cardButtons },
+			pendingAsk: retryPrompt,
+		})
+		const app = render(<InputHarness {...props} />)
+		pressKey(keys, input)
+		expect(props.handleButtonAction).not.toHaveBeenCalled()
 		app.unmount()
 	})
 })

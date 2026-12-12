@@ -125,14 +125,7 @@ function clamp(value: number, min: number, max: number): number {
 	return Math.min(Math.max(value, min), max)
 }
 
-export const DRAFT_CHOICE_HINT = "Clear your draft to choose."
-
-export function calculatePermissionModalLayout(
-	terminalColumns: number,
-	terminalRows: number,
-	approvalChoiceLabels: readonly string[] = [],
-	draftHint = "",
-): PermissionModalLayout {
+export function calculatePermissionModalLayout(terminalColumns: number, terminalRows: number, approvalChoiceLabels: readonly string[] = []): PermissionModalLayout {
 	const columns = Math.max(1, terminalColumns)
 	const rows = Math.max(1, terminalRows)
 	const availableWidth = Math.max(1, columns - 2)
@@ -144,13 +137,10 @@ export function calculatePermissionModalLayout(
 		0,
 	)
 
-	// The hint appears only while a draft exists, but its rows stay reserved so typing never shrinks the body.
-	const draftHintRows = draftHint ? wrapAnsi(draftHint, Math.max(1, width - 4), { hard: true, trim: false }).split("\n").length : 0
-
 	return {
 		width,
 		height,
-		bodyLines: Math.max(1, height - 7 - Math.max(0, approvalChoiceRows - 1) - draftHintRows),
+		bodyLines: Math.max(1, height - 7 - Math.max(0, approvalChoiceRows - 1)),
 		bodyColumns: Math.max(1, width - 6),
 	}
 }

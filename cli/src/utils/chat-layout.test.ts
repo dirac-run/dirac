@@ -86,14 +86,6 @@ describe("calculatePermissionModalLayout", () => {
 		expect(command.bodyLines).toBe(ordinary.bodyLines - 5)
 	})
 
-	it("reserves the rows a wrapped draft hint takes", () => {
-		const hint = "Clear your draft to choose."
-		const wide = calculatePermissionModalLayout(100, 30)
-		expect(calculatePermissionModalLayout(100, 30, [], hint).bodyLines).toBe(wide.bodyLines - 1)
-		const narrow = calculatePermissionModalLayout(24, 30)
-		expect(calculatePermissionModalLayout(24, 30, [], hint).bodyLines).toBe(narrow.bodyLines - 3)
-	})
-
 	it.each([
 		[1, 1],
 		[8, 5],

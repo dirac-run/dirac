@@ -2,7 +2,7 @@ import { styles, theme } from "../constants/theme"
 import { Card as CardType } from "@shared/ExtensionMessage"
 import { Box, Text } from "ink"
 import React from "react"
-import { DRAFT_CHOICE_HINT } from "../utils/chat-layout"
+import { hasActionRow } from "../utils/chat"
 import { clipTextToWindow } from "../utils/text-clipping"
 import { Markdown } from "./modular-ui/Markdown"
 import { cardBodyForDisplay } from "../utils/card-body"
@@ -18,7 +18,6 @@ interface PermissionModalProps {
 	bodyColumns: number
 	width: number
 	height: number
-	hasDraft?: boolean
 }
 
 export const PermissionModal: React.FC<PermissionModalProps> = ({
@@ -29,7 +28,6 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({
 	bodyColumns,
 	width,
 	height,
-	hasDraft = false,
 }) => {
 	const body = cardBodyForDisplay(card.body, card.renderType)
 	// With separate file diffs, the body describes the request rather than containing a diff.
@@ -65,20 +63,13 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({
 					)}
 				</Box>
 			</Box>
-			<Box flexShrink={0}>{renderFooter(card, scrollOffset, maxScrollOffset, hasDraft)}</Box>
+			<Box flexShrink={0}>{renderFooter(card, scrollOffset, maxScrollOffset)}</Box>
 		</Box>
 	)
 }
 
-function hasActionRow(card: CardType): boolean {
-	return !!(card.requireFeedback || (card.requireApproval && !card.commandApprovalChoices)) && (card.actions?.length ?? 0) > 0
-}
-
-export function hasNumberedOptions(card: CardType): boolean {
-	return (card.requireApproval && !!card.commandApprovalChoices) || hasActionRow(card)
-}
-
-function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: number, hasDraft: boolean): React.ReactNode {	const canScrollUp = scrollOffset < maxScrollOffset
+function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: number): React.ReactNode {
+	const canScrollUp = scrollOffset < maxScrollOffset
 	const canScrollDown = scrollOffset > 0
 
 	return (
@@ -114,7 +105,6 @@ function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: num
 					))}
 				</Text>
 			)}
-			{hasDraft && hasNumberedOptions(card) && <Text color={theme.muted}>{DRAFT_CHOICE_HINT}</Text>}
 			{card.requireFeedback && (!card.actions || card.actions.length === 0) && (
 				<Text color={theme.muted}>Type response and press Enter</Text>
 			)}
