@@ -58,7 +58,15 @@ Press **Enter** to submit a prompt. **Shift+Enter** inserts a newline when your 
 
 **Ctrl+Up / Ctrl+Down** recall older/newer prompts from the current conversation and recent conversations in the same workspace. Recall only fills the input; edit it and press Enter to send. Moving forward past the newest prompt restores your original draft and cursor. History includes text, not old attachments, and does not change ordinary arrow-key cursor movement or response scrolling. If your terminal or OS intercepts Ctrl+arrows, configure it to send `ESC [ 1 ; 5 A` / `ESC [ 1 ; 5 B`.
 
-Scrollable response cards, including proposed plans and follow-up responses, open at the beginning. Use **Down** to read later lines and **Up** to return to earlier lines. In a multiline draft, these arrows move the prompt cursor first and scroll the response only at the draft's navigation boundaries. Editing a draft retains the response's scroll position.
+Finished answers print in full. Use your terminal's scrollback to review or select them, or run `/copy` to put the latest response on the system clipboard as Markdown, without terminal colors, line wrapping, or status labels. This command runs locally and does not send another turn. If no clipboard is available, select the printed text instead.
+
+Live output, proposed plans, and permission previews stay in a bounded view. Use **Down** and **Up** to scroll. In a multiline draft, the arrows move the cursor first. Editing a draft or resizing the terminal keeps the scroll offset, though text may wrap differently at the new width.
+
+### Customizing the footer
+
+Run `/statusline` to choose which details to show. Use **↑/↓** to select a field, **Space** to toggle it, **Enter** to save, or **Esc** to cancel. Choose **Reset to defaults** with **Space**, then save to restore the defaults. Your choices apply to the current Dirac configuration, not the workspace.
+
+The footer separates the model and agent activity from resource usage. Cost, cache hit rate, weekly Codex allowance remaining (when available), and Git diff statistics are optional. Enabled permission overrides stay visible.
 
 ### Changing models and inference speed
 
@@ -97,7 +105,11 @@ dirac "/new-tool Build a workspace-scoped tool that checks our deployment status
 
 Dirac generates, compiles, validates, and smoke-tests the tool. Task-scoped tools are immediately available; workspace and global tools appear in the **Tools** settings and default to disabled until you enable them.
 
-While a regular task or Goal is working, type and submit another message to steer it. Dirac queues the message for the next safe model turn instead of cancelling the active work. Use `/settings` to configure low-verbosity responses, the Utility model, approval behavior, subagents, and other task features.
+When the composer shows `(steer)` or `(steer Goal)`, submit text to guide the active task or Goal without cancelling it. The transcript shows your message with **Queued for next turn**, then **Sent with next turn** when Dirac includes it in the next model request.
+
+At a file approval prompt, press **y** to approve or **n** to deny when the composer is empty. With a draft in progress, those keys edit the draft instead.
+
+Use `/settings` to configure low-verbosity responses, the Utility model, approval behavior, subagents, and other task features.
 
 ### Standalone mode
 

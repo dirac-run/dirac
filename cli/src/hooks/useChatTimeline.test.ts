@@ -46,6 +46,18 @@ describe("createDynamicTimelineItems top-anchored scrolling", () => {
 		expect(project(growing)).toBe(project())
 	})
 
+	it("remeasures Markdown when the viewport changes or a stream appends text", () => {
+		const card = { ...message.content.card, renderType: "markdown" as const, body: "word ".repeat(20) }
+		const streaming = { ...message, content: { ...message.content, card } }
+		const maxOffset = (columns: number) =>
+			createDynamicTimelineItems([streaming], undefined, layoutRows, columns, 0, () => false).maxScrollOffset
+		const wideOffset = maxOffset(80)
+		const narrowOffset = maxOffset(30)
+		expect(narrowOffset).toBeGreaterThan(wideOffset)
+		card.body += "\nmore lines".repeat(10)
+		expect(maxOffset(30)).toBeGreaterThan(narrowOffset)
+	})
+
 	it("keeps the top visible when narrower widths add wrapped rows", () => {
 		expect(project(message, 0, 8)).toBe("li")
 	})

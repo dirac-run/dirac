@@ -30,6 +30,7 @@ describe("formatted Markdown row windows", () => {
 		expect(rows.join("\n")).toContain("8. second")
 		expect(rows.join("\n")).toContain("│ quoted text")
 		expect(rows.join("\n")).toContain("reference (https://example.com)")
+		expect(rows.join("\n")).not.toContain("[id]:")
 		expect(rows.some((line) => line.startsWith("├"))).toBe(true)
 	})
 

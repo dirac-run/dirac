@@ -69,11 +69,13 @@ const DARK_THEME = {
 	transcriptText: "#D7DBE4",
 	userMessage: "#73B98A",
 	assistantMessage: "#D09A72",
+	agentMessage: "#A8B8D8",
+	reasoningMessage: "#A69AAF",
 	toolHeader: "#C2C8D3",
 	toolBody: "#AAB2C0",
 	toolMetadata: "#858D9D",
-	success: "#73B98A",
-	error: "#D97878",
+	success: "#7FA9C8",
+	error: "#C98181",
 	warning: "#C8A96B",
 	info: "#70B7C4",
 	link: "#78A7D6",
@@ -105,7 +107,7 @@ const DARK_THEME = {
 	toolInspect: "#6F9FC7",
 	toolDiagnostic: "#B99A60",
 	toolCommunicate: "#83A6B8",
-	toolComplete: "#73B98A",
+	toolComplete: "#7FA9C8",
 	diff: {
 		addBg: "#102419",
 		addFg: "#73B98A",
@@ -126,11 +128,13 @@ const LIGHT_THEME = {
 	transcriptText: "#343840",
 	userMessage: "#277440",
 	assistantMessage: "#8A552E",
+	agentMessage: "#465F8B",
+	reasoningMessage: "#756783",
 	toolHeader: "#414751",
 	toolBody: "#555C67",
 	toolMetadata: "#707781",
-	success: "#277440",
-	error: "#A83E38",
+	success: "#315F89",
+	error: "#A34F4F",
 	warning: "#805B17",
 	info: "#176F78",
 	link: "#275D98",
@@ -162,7 +166,7 @@ const LIGHT_THEME = {
 	toolInspect: "#315F89",
 	toolDiagnostic: "#7B5B1F",
 	toolCommunicate: "#356779",
-	toolComplete: "#277440",
+	toolComplete: "#315F89",
 	diff: {
 		addBg: "#E7F2E9",
 		addFg: "#277440",
@@ -192,7 +196,7 @@ function createTheme(mode: TerminalColorMode) {
 		symbols: {
 			active: "●",
 			inactive: "○",
-			success: "✓",
+			success: "☑",
 			failure: "×",
 			warning: "!",
 			collapsed: "▸",
@@ -279,11 +283,11 @@ function createAnsi(mode: TerminalColorMode) {
 	const compatibilityColors =
 		mode === TerminalColorMode.LIGHT
 			? {
-					...ANSI_BASE,
-					brightWhite: ANSI_BASE.black,
-					brightCyan: ANSI_BASE.cyan,
-					bgBlack: ANSI_BASE.bgWhite,
-				}
+				...ANSI_BASE,
+				brightWhite: ANSI_BASE.black,
+				brightCyan: ANSI_BASE.cyan,
+				bgBlack: ANSI_BASE.bgWhite,
+			}
 			: { ...ANSI_BASE }
 
 	return {
@@ -329,7 +333,7 @@ function createStyles(activeTheme: ReturnType<typeof createTheme>) {
 			header: { color: activeTheme.toolHeader },
 			activeHeader: { color: activeTheme.toolHeader, bold: true },
 			attentionHeader: { color: activeTheme.warning, bold: true },
-			errorHeader: { color: activeTheme.error, bold: true },
+			errorHeader: { color: activeTheme.toolHeader },
 			body: { color: activeTheme.toolBody },
 			metadata: { color: activeTheme.toolMetadata },
 			annotation: { color: activeTheme.toolMetadata, italic: true },
@@ -348,7 +352,7 @@ function createStyles(activeTheme: ReturnType<typeof createTheme>) {
 			completion: { color: activeTheme.success, bold: true },
 			divider: { color: activeTheme.separator },
 			reasoning: { color: activeTheme.muted },
-			reasoningTitle: { color: activeTheme.subtle },
+			reasoningTitle: { color: activeTheme.reasoningMessage },
 			typeChangeSep: { color: activeTheme.separator },
 		},
 	}

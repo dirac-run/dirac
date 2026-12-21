@@ -1,16 +1,19 @@
-import { theme } from "../constants/theme"
 import React from "react"
 import { Box, Text } from "ink"
-import { createContextBar } from "../utils/display"
-import type { GitDiffStats } from "../utils/git"
-import type { TaskStatus } from "@shared/ExtensionMessage"
-import type { TaskletActivitySummary } from "@shared/taskletObservation"
-import { TaskStatusIndicator } from "./modular-ui/TaskStatusIndicator"
 import path from "node:path"
+import stringWidth from "string-width"
+import type { TaskStatus } from "@shared/ExtensionMessage"
+import type { OpenAiCodexUsageSnapshot } from "@shared/openai-codex-usage"
+import { projectTaskStatus } from "@shared/taskStatusProjection"
+import type { TaskletActivitySummary } from "@shared/taskletObservation"
+import { theme } from "../constants/theme"
 import { useTerminalSize } from "../hooks/useTerminalSize"
+import type { GitDiffStats } from "../utils/git"
+import { DEFAULT_STATUS_LINE_PREFERENCES, getWeeklyRemainingPercent, type StatusLinePreferences } from "../utils/statusline"
 import type { VimMode } from "../utils/vim-editor"
+import { TaskStatusIndicator } from "./modular-ui/TaskStatusIndicator"
 
-interface ChatFooterProps {
+export interface ChatFooterProps {
 	mode: "act" | "plan"
 	modelId: string
 	fastModeEnabled: boolean
@@ -30,6 +33,41 @@ interface ChatFooterProps {
 	show?: boolean
 	isGoalActive?: boolean
 	vimMode?: VimMode
+	preferences?: StatusLinePreferences
+	codexUsage?: OpenAiCodexUsageSnapshot
+}
+
+/** Clip by terminal cells, not UTF-16 units; no footer row may wrap. */
+function clipLabel(label: string, width: number): string {
+	if (width <= 0) return ""
+	if (stringWidth(label) <= width) return label
+	let clipped = ""
+	for (const character of label) {
+		if (stringWidth(clipped + character) >= width) break
+		clipped += character
+	}
+	return `${clipped}…`
+}
+
+function joinFields(fields: string[]): string {
+	return fields.filter(Boolean).join(" · ")
+}
+
+/** Keep complete high-priority fields and omit lower-priority fields that do not fit. */
+function fitFields(fields: string[], width: number): string {
+	let result = ""
+	for (const field of fields.filter(Boolean)) {
+		const next = joinFields([result, field])
+		if (stringWidth(next) <= width) result = next
+	}
+	return result
+}
+
+function formatAgentActivity(activity?: TaskletActivitySummary | null): string {
+	if (!activity) return ""
+	if (activity.availability !== "live") return "Agents · saved"
+	if (!activity.activeCount) return ""
+	return `Agents · ${activity.activeCount} active`
 }
 
 export const ChatFooter: React.FC<ChatFooterProps> = ({
@@ -52,196 +90,134 @@ export const ChatFooter: React.FC<ChatFooterProps> = ({
 	show = true,
 	isGoalActive = false,
 	vimMode,
+	preferences = DEFAULT_STATUS_LINE_PREFERENCES,
+	codexUsage,
 }) => {
 	const { columns } = useTerminalSize()
 	if (!show) return null
+	const width = Math.max(1, columns - 2)
 	const compact = columns < 64
-	const historyHint = columns < 48 ? "Ctrl+↑↓ prompts" : compact ? "Ctrl+↑/↓ history" : "Ctrl+↑/↓ previous prompts"
-	const boundedCacheHitRate = Math.max(0, Math.min(1, cacheHitRate))
+	const modeLabel = mode === "plan" ? "Plan" : "Act"
+	const historyHint = columns < 48 ? "Ctrl+↑↓ prompts" : columns < 90 ? "Ctrl+↑/↓ history" : "Ctrl+↑/↓ previous prompts"
 	const workspaceName = workspacePath.includes("\\") ? path.win32.basename(workspacePath) : path.basename(workspacePath)
+	const permissions = [
+		autoApproveAll ? (columns < 48 ? "Auto" : "Auto-approve") : "",
+		yoloMode ? "YOLO" : "",
+		quietMode ? (columns < 64 ? "Quiet" : "Quiet · approvals only") : "",
+	]
+		.filter(Boolean)
+		.join(columns < 48 ? " " : " · ")
+	const activity = preferences.agents ? formatAgentActivity(taskletActivity) : ""
+	const model = preferences.model && modelId ? `${provider}: ${modelId}${fastModeEnabled ? " fast" : ""}` : ""
+	const status = projectTaskStatus(taskStatus)
+	const statusWidth = stringWidth(status.label) + (status.isBusy ? 2 : 0)
+	const modeMarker = `${theme.symbols.active} ${modeLabel}`
+	const modeWidth = isGoalActive ? 0 : stringWidth(modeMarker) + 3
+	const identityWidth = Math.max(0, width - statusWidth - modeWidth - 1)
+	const activityLabel = clipLabel(activity, Math.max(0, identityWidth - 3))
+	const modelLabel = clipLabel(model, Math.max(0, identityWidth - (activityLabel ? stringWidth(activityLabel) + 3 : 0)))
+	const hasIdentity = Boolean(modelLabel || activityLabel)
+	const contextPercent = contextWindowSize > 0 ? Math.min(100, (lastApiReqTotalTokens / contextWindowSize) * 100) : 0
+	const weeklyRemaining =
+		preferences.weeklyRemaining && provider === "openai-codex" ? getWeeklyRemainingPercent(codexUsage) : undefined
 
-	if (isGoalActive) {
-		return (
-			<Box flexDirection="column" width="100%">
-				<Box paddingLeft={1} paddingRight={1} width="100%">
-					<Text color={theme.muted} wrap="truncate-end">
-						<Text bold color={mode === "plan" ? theme.plan : theme.primary}>
-							{theme.symbols.active} {mode === "plan" ? "Plan" : "Act"}
-							{compact ? "" : " (Goal)"}
-						</Text>
-						{vimMode && ` · ${vimMode.toUpperCase()}`}
-						{taskletActivity && " · "}
-						<AgentActivity activity={taskletActivity} />
-						{compact
-							? ` · ${historyHint} · @ files · / commands · Ctrl+G details`
-							: ` · ${historyHint} · / commands · @ files · Ctrl+G details · Shift+Enter/↓ newline`}
-					</Text>
-				</Box>
-				<Box paddingLeft={1} paddingRight={1} width="100%">
-					<Text color={theme.muted} wrap="truncate-end">
-						<Text color={theme.text}>
-							{provider}: {modelId}
-							{fastModeEnabled ? " fast" : ""}
-						</Text>
-						{` ${theme.symbols.separator} ${workspaceName || workspacePath}${gitBranch ? ` (${gitBranch})` : ""}`}
-						{gitDiffStats && gitDiffStats.files > 0 && (
-							<Text>
-								{" "}
-								{theme.symbols.separator} {gitDiffStats.files} files{" "}
-								<Text color={theme.success}>+{gitDiffStats.additions}</Text>{" "}
-								<Text color={theme.error}>-{gitDiffStats.deletions}</Text>
-							</Text>
-						)}
-						{` ${theme.symbols.separator} Auto ${autoApproveAll ? "on" : "off"} ${theme.symbols.separator} YOLO ${yoloMode ? "on" : "off"} ${theme.symbols.separator} Quiet ${quietMode ? "on" : "off"}`}
-					</Text>
-				</Box>
-			</Box>
-		)
-	}
+	const resources = fitFields(
+		[
+			preferences.context && contextPercent > 0 ? `Context ${contextPercent < 1 ? "<1" : Math.round(contextPercent)}%` : "",
+			weeklyRemaining !== undefined ? `Weekly ${weeklyRemaining}% left` : "",
+			preferences.cache && cacheHitRate > 0 ? `Cache ${Math.round(Math.min(1, cacheHitRate) * 100)}%` : "",
+			preferences.cost && totalCost > 0 ? (totalCost < 0.001 ? "<$0.001" : `$${totalCost.toFixed(3)}`) : "",
+		],
+		width,
+	)
+	const workspace = fitFields(
+		[
+			preferences.workspace ? workspaceName || workspacePath : "",
+			preferences.branch && gitBranch ? gitBranch : "",
+			preferences.diff && gitDiffStats && gitDiffStats.files > 0
+				? `${gitDiffStats.files} file${gitDiffStats.files === 1 ? "" : "s"} +${gitDiffStats.additions} -${gitDiffStats.deletions}`
+				: "",
+		],
+		Math.max(0, width - (permissions ? stringWidth(permissions) + 3 : 0)),
+	)
+	const metadata = joinFields([workspace, permissions])
+	const hints = fitFields(
+		[
+			vimMode ? vimMode.toUpperCase() : "",
+			historyHint,
+			"@ files",
+			"/ commands",
+			"Tab mode",
+			compact ? "" : "Shift+Enter/↓ newline",
+		],
+		width,
+	)
+	const goalMarker = `${modeLabel} (Goal)`
+	const goalHints = fitFields(
+		[
+			columns < 64 ? "Ctrl+G" : "Ctrl+G details",
+			vimMode ? vimMode.toUpperCase() : "",
+			...(preferences.hints
+				? [
+						...(compact ? ["@ files", historyHint] : [historyHint, "@ files"]),
+						"/ commands",
+						compact ? "" : "Shift+Enter/↓ newline",
+					]
+				: []),
+		],
+		Math.max(0, width - stringWidth(goalMarker) - (permissions ? stringWidth(permissions) + 3 : 0) - 3),
+	)
 
 	return (
-		<Box flexDirection="column" width="100%">
-			{/* Row 1: Instructions (left, can wrap) | Plan/Act toggle (right, no wrap) */}
-			<Box justifyContent="space-between" paddingLeft={1} paddingRight={1} width="100%">
-				{compact ? (
+		<Box flexDirection="column" width={columns}>
+			<Box paddingLeft={1} paddingRight={1} width={columns} justifyContent="space-between">
+				<Text color={theme.text} wrap="truncate-end">
+					<Text bold>{modelLabel}</Text>
+					{modelLabel && activityLabel ? " · " : ""}
+					<Text color={theme.muted}>{activityLabel}</Text>
+					{hasIdentity && !isGoalActive ? " · " : ""}
+					{!isGoalActive && <Text color={mode === "plan" ? theme.plan : theme.primary}>{modeMarker}</Text>}
+				</Text>
+				<Box flexShrink={0}>
+					<TaskStatusIndicator status={taskStatus} />
+				</Box>
+			</Box>
+			{isGoalActive ? (
+				<Box paddingLeft={1} paddingRight={1} width={columns}>
 					<Text color={theme.muted} wrap="truncate-end">
-						<Text bold color={mode === "plan" ? theme.plan : theme.primary}>
-							{mode === "plan" ? "Plan" : "Act"}
-						</Text>
-						{vimMode && ` · ${vimMode.toUpperCase()}`}
-						{` · ${historyHint} · / commands · @ files · Tab mode`}
+						<Text color={mode === "plan" ? theme.plan : theme.primary}>{goalMarker}</Text>
+						{permissions ? " · " : ""}
+						<Text color={yoloMode ? theme.warning : theme.muted}>{permissions}</Text>
+						{goalHints ? ` · ${goalHints}` : ""}
 					</Text>
-				) : (
-					<Box flexShrink={1}>
-						<Text color={theme.muted} wrap="truncate-end">
-							{vimMode && `${vimMode.toUpperCase()} · `}
-							{historyHint} · / commands · @ files · Shift+Enter/↓ newline · Tab mode
-						</Text>
-					</Box>
-				)}
-				{!compact && (
-					<Box flexShrink={0} gap={1}>
-						<Box>
-							<Text bold={mode === "plan"} color={mode === "plan" ? theme.plan : undefined}>
-								{mode === "plan" ? theme.symbols.active : theme.symbols.inactive} Plan
+				</Box>
+			) : (
+				<React.Fragment>
+					{resources && (
+						<Box paddingLeft={1} paddingRight={1} width={columns}>
+							<Text color={theme.muted} wrap="truncate-end">
+								{resources}
 							</Text>
 						</Box>
-						<Box>
-							<Text bold={mode === "act"} color={mode === "act" ? theme.primary : theme.muted}>
-								{mode === "act" ? theme.symbols.active : theme.symbols.inactive} Act
+					)}
+					{metadata && (
+						<Box paddingLeft={1} paddingRight={1} width={columns}>
+							<Text color={theme.muted} wrap="truncate-end">
+								{workspace}
+								{workspace && permissions ? " · " : ""}
+								<Text color={yoloMode ? theme.warning : theme.muted}>{permissions}</Text>
 							</Text>
 						</Box>
-						<Text color={theme.muted}>(Tab)</Text>
-					</Box>
-				)}
-			</Box>
-
-			{/* Row 2: Model/context/tokens/cost/status */}
-			<Box paddingLeft={1} paddingRight={1}>
-				<Text wrap="truncate-end">
-					<AgentActivity activity={taskletActivity} />
-					{taskletActivity && " · "}
-					{provider}: {modelId}
-					{fastModeEnabled ? " fast" : ""} {(() => {
-						const ratio = contextWindowSize > 0 ? lastApiReqTotalTokens / contextWindowSize : 0
-						const barColor =
-							ratio > theme.contextDanger
-								? theme.error
-								: ratio > theme.contextWarning
-									? theme.warning
-									: theme.success
-						const bar = createContextBar(lastApiReqTotalTokens, contextWindowSize)
-						return (
-							<Text>
-								<Text color={barColor}>{bar.filled}</Text>
-								<Text color={theme.muted}>{bar.empty}</Text>
+					)}
+					{preferences.hints && (
+						<Box paddingLeft={1} paddingRight={1} width={columns}>
+							<Text color={theme.muted} wrap="truncate-end">
+								{hints}
 							</Text>
-						)
-					})()} <Text color={theme.muted}>
-						({lastApiReqTotalTokens.toLocaleString()}) · {(() => {
-							const costColor =
-								totalCost > theme.costDanger
-									? theme.error
-									: totalCost > theme.costWarning
-										? theme.warning
-										: theme.success
-							return <Text color={costColor}>${totalCost.toFixed(3)}</Text>
-						})()}
-					</Text>{" "}
-					{boundedCacheHitRate > 0 && (
-						<React.Fragment>
-							<Text
-								color={
-									boundedCacheHitRate >= 0.7
-										? theme.success
-										: boundedCacheHitRate >= 0.35
-											? theme.info
-											: theme.muted
-								}>
-								{(boundedCacheHitRate * 100).toFixed(0)}% cache
-							</Text>{" "}
-						</React.Fragment>
+						</Box>
 					)}
-				</Text>
-				<TaskStatusIndicator status={taskStatus} />
-			</Box>
-
-			{/* Row 3: Repo/branch/diff stats */}
-			<Box paddingLeft={1} paddingRight={1}>
-				<Text color={theme.muted} wrap="truncate-end">
-					<Text color={theme.text}>{workspaceName || workspacePath}</Text>
-					{gitBranch && <Text color={theme.subtle}> ({gitBranch})</Text>}
-					{gitDiffStats && gitDiffStats.files > 0 && (
-						<Text>
-							{" "}
-							· {gitDiffStats.files} file{gitDiffStats.files !== 1 ? "s" : ""}{" "}
-							<Text color={theme.success}>+{gitDiffStats.additions}</Text>{" "}
-							<Text color={theme.error}>-{gitDiffStats.deletions}</Text>
-						</Text>
-					)}
-				</Text>
-			</Box>
-
-			{/* Row 4: Auto-approve, YOLO, and quiet mode indicators */}
-			<Box paddingLeft={1} paddingRight={1}>
-				<Text wrap="truncate-end">
-					{autoApproveAll ? (
-						<React.Fragment>
-							<Text color={theme.success}>⏵⏵ Auto-approve all enabled</Text>
-							<Text color={theme.muted}> (Shift+Tab)</Text>
-						</React.Fragment>
-					) : (
-						<Text color={theme.muted}>Auto-approve all disabled (Shift+Tab)</Text>
-					)}
-					<Text color={theme.muted}> · </Text>
-					{yoloMode ? (
-						<Text bold color={theme.warning}>
-							⚠ YOLO mode enabled
-						</Text>
-					) : (
-						<Text color={theme.muted}>YOLO mode disabled</Text>
-					)}
-					<Text color={theme.muted}> · </Text>
-					{quietMode ? (
-						<Text color={theme.success}>Quiet mode enabled (/quiet)</Text>
-					) : (
-						<Text color={theme.muted}>Quiet mode disabled (/quiet)</Text>
-					)}
-				</Text>
-			</Box>
+				</React.Fragment>
+			)}
 		</Box>
 	)
 }
-
-const AgentActivity = React.memo(
-	({ activity }: { activity?: TaskletActivitySummary | null }) => {
-		if (!activity) return null
-		return (
-			<Text color={theme.muted}>
-				{activity.availability === "live" ? `Agents · ${activity.activeCount} active` : "Agents · saved"}
-			</Text>
-		)
-	},
-	(previous, next) =>
-		previous.activity?.sourceId === next.activity?.sourceId && previous.activity?.activeCount === next.activity?.activeCount,
-)

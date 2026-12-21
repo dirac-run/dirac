@@ -244,5 +244,7 @@ const InternalApp: React.FC<AppProps> = ({
 			content = null
 	}
 
-	return <Box key={resizeKey}>{content}</Box>
+	// ChatView redraws its Ink output below the stateful composer and transcript hooks.
+	const isChat = currentView === "task" || currentView === "welcome"
+	return <Box key={isChat ? "chat" : resizeKey}>{content}</Box>
 }

@@ -7,6 +7,7 @@ export enum CliPanelType {
 	HELP = "help",
 	SKILLS = "skills",
 	USAGE = "usage",
+	STATUSLINE = "statusline",
 	AGENTS = "agents",
 }
 

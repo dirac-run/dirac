@@ -110,6 +110,18 @@ export const CLI_ONLY_COMMANDS: SlashCommand[] = [
 		cliCompatible: true,
 	},
 	{
+		name: "copy",
+		description: "Copy the last response as Markdown",
+		section: "default",
+		cliCompatible: true,
+	},
+	{
+		name: "statusline",
+		description: "Choose which details appear in the footer",
+		section: "default",
+		cliCompatible: true,
+	},
+	{
 		name: "usage",
 		description: "View ChatGPT subscription usage",
 		section: "default",

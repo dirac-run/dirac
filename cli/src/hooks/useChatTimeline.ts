@@ -1,8 +1,10 @@
+import { isSuccessfulTaskCompletionCard } from "@shared/cardIdentity"
 import { combineCardSequences } from "@shared/combineCardSequences"
 import type { DiracMessage } from "@shared/ExtensionMessage"
-import { DiracMessageType, isFinalStatus, type TaskStatus } from "@shared/ExtensionMessage"
+import { DiracMessageType, isFinalStatus, SteeringTranscriptStatus, type TaskStatus } from "@shared/ExtensionMessage"
 import { getSubagentUsage } from "@shared/subagentUsage"
 import { getTaskletUsage } from "@shared/taskletUsage"
+import { readTaskletPresentation } from "@shared/taskletPresentation"
 import type { Dispatch, SetStateAction } from "react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { ChatLayoutRows } from "../utils/chat-layout"
@@ -106,6 +108,8 @@ export function useChatTimeline({
 		{
 			rowBudget: layoutRows.activeContentRows,
 			estimateRows,
+			keepWhole: (message) => message.content.type === DiracMessageType.MARKDOWN && !!message.content.steering,
+			archiveThrough: isCompletedResponse,
 		},
 		{
 			key: (message) => (message.content.type === DiracMessageType.CARD ? message.content.card.id : message.id),
@@ -261,8 +265,20 @@ function estimateMessageRows(
 	return estimateTimelineMessageRows(message, terminalColumns, shouldSuppressCardBody(message))
 }
 
+function isCompletedResponse(message: DiracMessage): boolean {
+	return (
+		message.content.type === DiracMessageType.CARD &&
+		!message.content.card.communication &&
+		!readTaskletPresentation(message.content.card) &&
+		isSuccessfulTaskCompletionCard(message.content.card)
+	)
+}
+
 function isMutableTimelineMessage(message: DiracMessage, activeVoiceStreamId: string | undefined): boolean {
 	if (message.id === activeVoiceStreamId) return true
+	if (message.content.type === DiracMessageType.MARKDOWN) {
+		return message.content.steering?.status === SteeringTranscriptStatus.QUEUED
+	}
 	return message.content.type === DiracMessageType.CARD && !isFinalStatus(message.content.card.status)
 }
 

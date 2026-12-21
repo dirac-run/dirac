@@ -2,7 +2,7 @@
  * Claude Code style chat message component
  * Renders messages with:
  * - ❯ for user messages
- * - ⏺ for assistant messages and tool calls
+ * - ● for assistant messages
  * - ⎿ for tool results (indented)
  */
 
@@ -52,7 +52,7 @@ const DotRow: React.FC<{ children: React.ReactNode; color?: string; flashing?: b
 	children,
 	color,
 	flashing = false,
-	prefix = "⏺",
+	prefix = "●",
 }) => (
 	<Box flexDirection="row">
 		<Box width={2}>
@@ -136,9 +136,6 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 	if (tailOnly && maxContentLines) {
 		return renderTimelineTail(message, maxContentLines, columns, suppressCardBody)
 	}
-	if (maxContentLines && message.content.type === DiracMessageType.MARKDOWN && !message.content.isReasoning) {
-		return renderBoundedMarkdownMessage(message.content, maxContentLines, columns, scrollOffset ?? 0)
-	}
 	// --- New Protocol Dispatcher ---
 	if ("content" in message) {
 		switch (message.content.type) {
@@ -165,7 +162,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 						<Text>
 							<Text color={theme.muted}>⎿ </Text>
 							<Text color={roleColor}>{markdownRole === "user" ? "User" : "Assistant"}</Text>
-							<Text color={theme.muted} dimColor>
+							<Text color={theme.muted}>
 								{summarizeFirstLine(message.content.content)
 									? ` · ${summarizeFirstLine(message.content.content)}`
 									: ""}
@@ -174,23 +171,27 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 					)
 				}
 				return (
-					<React.Fragment>
+					<Box flexDirection="column">
 						<DotRow color={roleColor} prefix={markdownRole === "user" ? "❯" : undefined}>
-							<Markdown color={contentColor} width={Math.max(1, columns - 4)}>
+							<Markdown
+								color={contentColor}
+								maxLines={maxContentLines}
+								scrollOffset={scrollOffset}
+								width={Math.max(1, columns - 4)}>
 								{message.content.content}
 							</Markdown>
 						</DotRow>
 						{message.content.steering && (
 							<DotRow color={theme.muted} prefix=" ">
-								<Text color={theme.muted} dimColor>
+								<Text color={theme.muted} wrap="truncate-end">
 									{message.content.steering.status === SteeringTranscriptStatus.QUEUED
 										? "Queued for next turn"
 										: "Sent with next turn"}
 								</Text>
 							</DotRow>
 						)}
-						<Text>{"\n"}</Text>
-					</React.Fragment>
+						{!maxContentLines && <Text>{"\n"}</Text>}
+					</Box>
 				)
 			case DiracMessageType.CARD:
 				if (
@@ -233,22 +234,6 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 		<Box borderColor={theme.error} borderStyle="single" paddingX={1}>
 			<Text color={theme.error}>Protocol Error: Message is missing "content" field.</Text>
 		</Box>
-	)
-}
-function renderBoundedMarkdownMessage(
-	content: Extract<DiracMessage["content"], { type: DiracMessageType.MARKDOWN }>,
-	maxLines: number,
-	columns: number,
-	scrollOffset: number,
-): React.ReactNode {
-	const role = content.role === "user" ? "user" : "assistant"
-	const color = role === "user" ? styles.conversation.user.color : styles.conversation.assistant.color
-	return (
-		<DotRow color={color} prefix={role === "user" ? "❯" : undefined}>
-			<Markdown color={color} maxLines={maxLines} scrollOffset={scrollOffset} width={Math.max(1, columns - 4)}>
-				{content.content}
-			</Markdown>
-		</DotRow>
 	)
 }
 

@@ -274,7 +274,7 @@ describe("ChatMessage card rendering", () => {
 		expect(frame).toContain(`${foregroundAnsi(theme.toolBody)}Command output`)
 	})
 
-	it("renders task completion as a prominent result panel", () => {
+	it("renders a completed response without a border around selectable text", () => {
 		const message: DiracMessage = {
 			id: "task-completion",
 			ts: Date.now(),
@@ -294,9 +294,9 @@ describe("ChatMessage card rendering", () => {
 		const { lastFrame } = render(React.createElement(ChatMessage, { message, mode: "act" }))
 		const frame = lastFrame() || ""
 
-		expect(frame).toContain("╭")
-		expect(frame).toContain("╰")
-		expect(frame).toContain(`\u001B[1m${foregroundAnsi(theme.toolComplete)}✔ Task Completed`)
+		expect(frame).not.toContain("╭")
+		expect(frame).not.toContain("╰")
+		expect(frame).toContain(`\u001B[1m${foregroundAnsi(theme.toolComplete)}☑ Task Completed`)
 		expect(frame).toContain("Updated the CLI completion rendering.")
 		expect(frame).not.toContain("Updated§")
 		expect(frame).not.toContain("✓ success")

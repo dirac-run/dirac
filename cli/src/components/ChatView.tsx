@@ -13,14 +13,14 @@ import { theme } from "../constants/theme"
  * 1. Modern Rendering Engine (@jrichman/ink@7.0.0):
  *    - Synchronized Update Mode: Batches terminal writes into atomic frames.
  *    - Incremental Rendering: Only sends changed lines to the terminal.
- *    - Resize Recovery: useTerminalSize hook forces a full remount on resize to reset
- *      Ink's line tracking and prevent "ghosting" artifacts.
+ *    - Resize Recovery: redraw the live UI without replaying the committed transcript
+ *      or resetting the composer and scroll position.
  *
  * 2. Static Transcript + Bounded Live Tail:
  *    We use Ink's <Static> component for an append-only transcript prefix and keep
  *    a row-budgeted rolling suffix in a fixed-height live viewport. Finalized items
- *    enter terminal scrollback only after all of their rows leave the live window.
- *    Oversized output is rendered through a bounded, scrollable window.
+ *    move to terminal scrollback as they leave the live window. Completed answers
+ *    print in full immediately; live output and plans remain bounded and scrollable.
  *
  * References:
  * - @jrichman/ink fork: https://github.com/jacob314/ink
@@ -60,6 +60,7 @@ import { getRandomQuote } from "@/shared/quotes"
 import { Logger } from "@/shared/services/Logger"
 import { useTaskContext, useTaskState } from "../context/TaskContext"
 import { useChatFooterStatus } from "../hooks/useChatFooterStatus"
+import { useStatusLinePreferences } from "../hooks/useStatusLinePreferences"
 import { useChatTask } from "../hooks/useChatTask"
 import { useChatTimeline } from "../hooks/useChatTimeline"
 import { type ActivePanel, type ComposerActions, useComposer } from "../hooks/useComposer"
@@ -67,7 +68,9 @@ import { useIsSpinnerActive } from "../hooks/useStateSubscriber"
 import { useTerminalSize } from "../hooks/useTerminalSize"
 import { CliPanelType } from "../types"
 import { cardBodyForDisplay } from "../utils/card-body"
-import { expandPastedTexts, getAskPromptType, isYoloSuppressed, parseAskOptions } from "../utils/chat"
+import { expandPastedTexts, getAskPromptType, isYoloSuppressed, parseAskOptions, supportsApprovalShortcuts } from "../utils/chat"
+import { copyToClipboardNative } from "../utils/clipboard"
+import { lastResponseText } from "../utils/last-response"
 import {
 	calculateChatLayoutRows,
 	calculateGoalSummaryRows,
@@ -94,10 +97,12 @@ import { GoalSummary } from "./GoalSummary"
 import { HelpPanelContent } from "./HelpPanelContent"
 import { HistoryPanelContent } from "./HistoryPanelContent"
 import { OpenAiCodexUsagePanel } from "./OpenAiCodexUsagePanel"
+import { Panel } from "./Panel"
 import { PermissionModal } from "./PermissionModal"
 import { SettingsPanelContent } from "./SettingsPanelContent"
 import { commitInteractiveSetting } from "./settings/settingsTransaction"
 import { SkillsPanelContent } from "./SkillsPanelContent"
+import { StatusLinePanel } from "./StatusLinePanel"
 import { SlashCommandMenu } from "./SlashCommandMenu"
 import { ThinkingIndicator } from "./ThinkingIndicator"
 
@@ -125,9 +130,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
 	timeoutSeconds,
 }) => {
 	const quote = useMemo(() => getRandomQuote(), [])
-	const { stdout } = useStdout()
-	const { columns: terminalColumns, rows: terminalRows } = useTerminalSize()
+	const { stdout, write } = useStdout()
 	const taskState = useTaskState()
+	const { columns: terminalColumns, rows: terminalRows, resizeKey } = useTerminalSize(
+		taskState.diracMessages?.length ? write : undefined,
+	)
 	const {
 		controller: taskController,
 		clearState,
@@ -153,11 +160,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
 		toggleFastMode: () => { },
 		toggleQuietMode: () => { },
 		showAgentSnapshot: () => { },
+		copyLastResponse: () => { },
 	})
 
 	const [respondedToAsk, setRespondedToAsk] = useState<string | null>(null)
 	const [userScrolled, setUserScrolled] = useState(false)
 	const [activePanel, setActivePanel] = useState<ActivePanel>(null)
+	const { preferences, savePreferences, error: statusLineError } = useStatusLinePreferences()
+	const [copyNotice, setCopyNotice] = useState("")
 
 	const [mode, setMode] = useState<Mode>(() => {
 		const stateManager = StateManager.get()
@@ -182,6 +192,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 	const goalFooterVisible = !selectedGoal || shouldShowGoalFooter(terminalRows)
 
 	const hasSelectedGoal = !!selectedGoal
+	const footerRows = hasSelectedGoal ? 2 : undefined
 	const layoutRows = useMemo(
 		() =>
 			calculateChatLayoutRows({
@@ -190,10 +201,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
 				hasComposer: activePanel === null,
 				hasFooter: activePanel === null && goalFooterVisible,
 				hasPanel: activePanel !== null,
-				footerRows: hasSelectedGoal ? 2 : undefined,
+				footerRows,
 				goalSummaryRows: activePanel === null ? goalSummaryRows : 0,
 			}),
-		[terminalRows, activePanel, goalFooterVisible, hasSelectedGoal, goalSummaryRows],
+		[terminalRows, activePanel, goalFooterVisible, footerRows, goalSummaryRows],
 	)
 
 	const {
@@ -456,7 +467,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
 			? pendingAsk.content.card
 			: null
 	const permissionModalLayout = calculatePermissionModalLayout(
-		terminalColumns, terminalRows, permissionCard?.commandApprovalChoices?.map((choice) => choice.label),
+		terminalColumns,
+		terminalRows - goalSummaryRows,
+		permissionCard?.commandApprovalChoices?.map((choice) => choice.label),
+		goalFooterVisible ? footerRows : 0,
 	)
 
 	// Feedback and approval cards also open at the beginning of their body.
@@ -507,6 +521,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 		inputPrompt = `(1-${askOptions.length} or type)`
 	} else if (isResumeChoiceActive) {
 		inputPrompt = "(type to resume)"
+	} else if (!pendingAsk && activeTaskId && ctrl.task.canAcceptSteeringMessage()) {
+		inputPrompt = "(steer)"
 	}
 
 	const {
@@ -742,7 +758,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 				return true
 			}
 
-			if (card.requireApproval && (!card.actions || card.actions.length === 0)) {
+			if (supportsApprovalShortcuts(card)) {
 				if (input.toLowerCase() === "y") {
 					handleButtonAction(DiracAskResponse.APPROVE, true)
 					return true
@@ -773,6 +789,25 @@ export const ChatView: React.FC<ChatViewProps> = ({
 		},
 		[pendingAsk, isProcessing, handleButtonAction, handleExit, isCompletionChoiceActive],
 	)
+
+	const copyLastResponse = useCallback(() => {
+		const text = lastResponseText(taskState.diracMessages ?? [], taskState.activeVoiceStreamId)
+		if (!text) {
+			setCopyNotice("No response to copy")
+			return
+		}
+		setCopyNotice(copyToClipboardNative(text) ? "Copied last response" : "Clipboard unavailable")
+	}, [taskState.diracMessages, taskState.activeVoiceStreamId])
+
+	useEffect(() => {
+		if (!copyNotice) return
+		if (textInput) {
+			setCopyNotice("")
+			return
+		}
+		const timeout = setTimeout(() => setCopyNotice(""), 3000)
+		return () => clearTimeout(timeout)
+	}, [copyNotice, textInput])
 
 	const showAgentSnapshot = useCallback(async () => {
 		const scope = taskState.taskletActivity
@@ -805,7 +840,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 	const handleSubmit = useCallback(
 		async (text: string, images: string[]) => {
 			const localCommand = text.trim()
-			if (localCommand === "/agent" || localCommand === "/agents") {
+			if (["/agent", "/agents", "/copy", "/statusline"].includes(localCommand)) {
 				if (images.length > 0) {
 					setLastError(
 						`${localCommand} is a local command and does not accept attachments. Remove the attachments to continue.`,
@@ -813,6 +848,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 					return
 				}
 				if (localCommand === "/agent") setActivePanel({ type: CliPanelType.AGENTS })
+				else if (localCommand === "/statusline") setActivePanel({ type: CliPanelType.STATUSLINE })
+				else if (localCommand === "/copy") copyLastResponse()
 				else void showAgentSnapshot()
 				resetInput()
 				return
@@ -824,8 +861,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
 				message.id === activeCardId && message.content.type === DiracMessageType.CARD &&
 				message.content.card.requireApproval && !isFinalStatus(message.content.card.status))
 			const isPermissionWait = permissionWait && !isResumeChoiceActive && !isCompletionChoiceActive
-			if (isPermissionWait) {
-				if (images.length > 0) {
+			const isTaskSteering = !taskState.goal && !pendingAsk && activeTask?.canAcceptSteeringMessage()
+			if (isPermissionWait || isTaskSteering) {
+				if (isPermissionWait && images.length > 0) {
 					setLastError("Permission-wait guidance currently supports text only. Your draft has been kept.")
 					return
 				}
@@ -834,9 +872,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
 				const submittedDraft = composerDraftRef.current
 				try {
 					const guidance = expandPastedTexts(text, pastedTexts).trim()
-					if (taskState.goal) await ctrl.sendGoalMessage(taskState.goal.id, guidance)
-					else {
-						if (!activeTask) throw new Error("No active task to receive guidance")
+					if (taskState.goal) {
+						await ctrl.sendGoalMessage(taskState.goal.id, guidance)
+					} else if (!activeTask) {
+						throw new Error("No active task to receive guidance")
+					} else if (images.length > 0) {
+						// The steering queue accepts text only; keep attachments with their message.
+						const validImages = await processImagePaths(images, footerStatus.workspacePath)
+						await activeTask.submitCardResponse("", DiracAskResponse.MESSAGE, guidance, validImages)
+					} else {
 						await activeTask.enqueueSteeringMessage(guidance)
 					}
 					const currentDraft = composerDraftRef.current
@@ -846,26 +890,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
 					}
 				} catch (error) {
 					reportInteractionError("Failed to send guidance", error)
-				} finally {
-					steeringSubmissionRef.current = false
-				}
-				return
-			}
-			if (!taskState.goal && !pendingAsk && activeTask?.canAcceptSteeringMessage()) {
-				steeringSubmissionRef.current = true
-				setLastError(null)
-				try {
-					const expandedText = expandPastedTexts(text, pastedTexts).trim()
-					const validImages = await processImagePaths(images, footerStatus.workspacePath)
-					await activeTask.submitCardResponse(
-						"",
-						DiracAskResponse.MESSAGE,
-						expandedText,
-						validImages.length > 0 ? validImages : undefined,
-					)
-					resetInput()
-				} catch (error) {
-					reportInteractionError("Failed to send message", error)
 				} finally {
 					steeringSubmissionRef.current = false
 				}
@@ -960,6 +984,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 			taskState.diracMessages,
 			activeCardId,
 			showAgentSnapshot,
+			copyLastResponse,
 		],
 	)
 
@@ -976,6 +1001,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 		toggleAutoApproveAll,
 		toggleQuietMode,
 		showAgentSnapshot,
+		copyLastResponse,
 	}
 
 	const shouldShowActionButtons = uiActionState && !permissionCard && !activePanel && !isExiting
@@ -1055,7 +1081,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 		<Box
 			flexDirection="column"
 			flexShrink={0}
-			height={layoutRows.liveViewportRows}
+			height={dynamicItems.length || isSpinnerActive ? layoutRows.liveViewportRows : undefined}
 			justifyContent="flex-start"
 			key="live-viewport"
 			overflow="hidden"
@@ -1065,7 +1091,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 		</Box>
 	)
 
-	const permissionViewportContent = permissionCard ? (
+	const permissionViewportContent = permissionCard && !activePanel ? (
 		<Box
 			alignItems="center"
 			flexDirection="column"
@@ -1135,6 +1161,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
 				/>
 			)}
 
+			{activePanel?.type === CliPanelType.STATUSLINE && (
+				<Panel label="Status line">
+					{statusLineError && <Text color={theme.warning}>{statusLineError}</Text>}
+					<StatusLinePanel preferences={preferences} onSave={savePreferences} onClose={() => setActivePanel(null)} />
+				</Panel>
+			)}
+
 			{activePanel?.type === CliPanelType.USAGE && (
 				<OpenAiCodexUsagePanel
 					controller={ctrl}
@@ -1186,7 +1219,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 					availableCommands={availableCommands.map((c) => c.name)}
 					borderColor={borderColor}
 					cursorPos={cursorPos}
-					inputPrompt={inputPrompt}
+					inputPrompt={!textInput && copyNotice ? copyNotice : inputPrompt}
 					terminalColumns={terminalColumns}
 					terminalRows={terminalRows}
 					textInput={textInput}
@@ -1195,13 +1228,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
 			{shouldShowFooter && (
 				<ChatFooter
+					preferences={preferences}
+					codexUsage={taskState.openAiCodexUsage}
 					autoApproveAll={autoApproveAll}
 					cacheHitRate={footerStatus.cacheHitRate}
 					contextWindowSize={footerStatus.contextWindowSize}
 					fastModeEnabled={footerStatus.fastModeEnabled}
 					gitBranch={footerStatus.gitBranch}
 					gitDiffStats={footerStatus.gitDiffStats}
-					isGoalActive={selectedGoal !== undefined}
+					isGoalActive={hasSelectedGoal}
 					lastApiReqTotalTokens={footerStatus.lastApiReqTotalTokens}
 					mode={mode}
 					modelId={footerStatus.modelId}
@@ -1219,7 +1254,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 	)
 
 	return (
-		<Box flexDirection="column" key={taskSwitchKey} width="100%">
+		<Box flexDirection="column" key={`${taskSwitchKey}-${resizeKey}`} width="100%">
 			<Static items={staticItems}>
 				{(item) => {
 					if (item.type === "header") {

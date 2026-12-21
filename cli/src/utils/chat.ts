@@ -1,4 +1,5 @@
-import { DiracMessage, DiracMessageType } from "@shared/ExtensionMessage"
+import { type Card, DiracMessage, DiracMessageType } from "@shared/ExtensionMessage"
+import { DiracAskResponse } from "@shared/WebviewMessage"
 
 /**
  * Yolo mode auto-approves tool use, commands, browser actions, etc. so the AI can work
@@ -19,6 +20,17 @@ export function isYoloSuppressed(yolo: boolean, message: DiracMessage | undefine
 	}
 
 	return false
+}
+
+/** A separate preview action does not replace the ordinary approval decision. */
+export function supportsApprovalShortcuts(card: Card): boolean {
+	if (!card.requireApproval || card.commandApprovalChoices) return false
+	if (!card.actions?.length) return true
+	return (
+		!card.requireFeedback &&
+		card.actions.some((action) => action.value === DiracAskResponse.APPROVE) &&
+		card.actions.some((action) => action.value === DiracAskResponse.REJECT)
+	)
 }
 
 /**

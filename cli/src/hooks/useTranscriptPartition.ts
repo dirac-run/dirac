@@ -1,12 +1,12 @@
 /**
- * Prints finalized, displaced snapshots exactly once through Ink's <Static>.
+ * Prints finalized snapshots exactly once through Ink's <Static> when displaced or explicitly archived.
  * Revisable items can return to the live tail without rewriting terminal history.
  * A caller's revisable snapshots need not be mutable archival barriers; only active root output/input is.
  */
 import { useRef } from "react"
 
 export interface TranscriptPartition<T> {
-	/** Immutable snapshots, appended only after leaving the live viewport. */
+	/** Immutable snapshots, appended after displacement or an explicit archive-through boundary. */
 	staticPrefix: T[]
 	/** Uncommitted items from which the bounded live viewport is projected. */
 	dynamicTail: T[]
@@ -15,6 +15,10 @@ export interface TranscriptPartition<T> {
 interface TranscriptRetention<T> {
 	rowBudget: number
 	estimateRows: (message: T) => number
+	/** Move displaced entries into scrollback intact instead of projecting a partial tail. */
+	keepWhole?: (message: T) => boolean
+	/** Commit this entry and its finalized predecessors immediately, even if they still fit. */
+	archiveThrough?: (message: T) => boolean
 }
 
 export interface TranscriptRevisions<T> {
@@ -79,16 +83,26 @@ function calculateTargetWatermark<T>(
 	const mutableBoundary = firstMutableIndex === -1 ? messages.length : firstMutableIndex
 	if (!retention) return mutableBoundary
 
-	const visibleBoundary = calculateVisibleBoundary(messages, retention.rowBudget, retention.estimateRows)
-	return Math.min(mutableBoundary, visibleBoundary)
+	let archiveBoundary = 0
+	for (let index = 0; index < mutableBoundary; index++) {
+		if (retention.archiveThrough?.(messages[index])) archiveBoundary = index + 1
+	}
+	const visibleBoundary = calculateVisibleBoundary(messages, retention.rowBudget, retention.estimateRows, retention.keepWhole)
+	return Math.min(mutableBoundary, Math.max(archiveBoundary, visibleBoundary))
 }
 
-export function calculateVisibleBoundary<T>(messages: T[], rowBudget: number, estimateRows: (message: T) => number): number {
+export function calculateVisibleBoundary<T>(
+	messages: T[],
+	rowBudget: number,
+	estimateRows: (message: T) => number,
+	keepWhole?: (message: T) => boolean,
+): number {
 	if (messages.length === 0) return 0
 
 	let remainingRows = Math.max(1, rowBudget)
 	for (let index = messages.length - 1; index >= 0; index--) {
 		const messageRows = Math.max(1, estimateRows(messages[index]))
+		if (messageRows > remainingRows && index < messages.length - 1 && keepWhole?.(messages[index])) return index + 1
 		if (messageRows >= remainingRows) return index
 		remainingRows -= messageRows
 	}

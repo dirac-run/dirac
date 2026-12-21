@@ -11,8 +11,8 @@ import { Text } from "ink"
 import Spinner from "ink-spinner"
 import React from "react"
 import stringWidth from "string-width"
-import { styles } from "../../constants/theme"
-import { getIcon, getIconCategoryColor, getStatusColor, getStatusIcon } from "../../utils/icon-mapping"
+import { styles, theme } from "../../constants/theme"
+import { getIcon, getIconCategoryColor, getStatusColor, getStatusIcon, getStatusLabel } from "../../utils/icon-mapping"
 import { taskletReceiptColor } from "./TaskletReceiptBody"
 
 interface CardHeaderProps {
@@ -74,15 +74,17 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
 	const statusIcon = getStatusIcon(status)
 	const isRunning = status === CardStatus.RUNNING || status === CardStatus.BUILDING
 	const headerPresentation = getHeaderPresentation(status)
-	const displayStatus = statusLabel ?? status.toLowerCase().replaceAll("_", " ")
+	const displayStatus = getStatusLabel(status, statusLabel)
 	const headerColor = headerPresentation.color
 	const headerBold = "bold" in headerPresentation ? headerPresentation.bold : false
 	if (communication) {
 		const outcome = receipt ? TASKLET_RECEIPT_OUTCOMES[receipt.outcome] : undefined
-		const outcomeText = `[${outcome?.label ?? displayStatus}]`
+		const outcomeText = receipt?.outcome === "failed"
+			? theme.symbols.failure
+			: outcome ? `[${outcome.label}]` : displayStatus ? `[${displayStatus}]` : statusIcon
 		const outcomeColor = outcome ? taskletReceiptColor(outcome.tone) : statusColor
 		const width = renderWidth ?? process.stdout.columns ?? 80
-		const communicationIcon = getIcon(icon)
+		const communicationIcon = "↔"
 		let title = header.replace(/\s+/g, " ").trim()
 		const hint =
 			isCollapsed && stringWidth(`${communicationIcon} ${title} ${outcomeText} · /agent → c`) <= width
@@ -105,8 +107,8 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
 		}
 		return (
 			<Text wrap="truncate-end">
-				<Text color={categoryColor}>{communicationIcon}</Text>{" "}
-				<Text bold={headerBold} color={headerColor}>
+				<Text color={theme.agentMessage}>{communicationIcon}</Text>{" "}
+				<Text bold={headerBold} color={theme.agentMessage}>
 					{title}
 				</Text>{" "}
 				<Text color={outcomeColor}>{outcomeText}</Text>
@@ -117,12 +119,13 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
 	if (receipt) {
 		const outcome = TASKLET_RECEIPT_OUTCOMES[receipt.outcome]
 		const receiptIcon = getIcon(TASKLET_RECEIPT_OPERATIONS[receipt.operation].icon)
+		const outcomeText = receipt.outcome === "failed" ? theme.symbols.failure : `[${outcome.label}]`
 		const titleWidth =
-			(renderWidth ?? process.stdout.columns ?? 80) - stringWidth(receiptIcon) - stringWidth(outcome.label) - 4
+			(renderWidth ?? process.stdout.columns ?? 80) - stringWidth(receiptIcon) - stringWidth(outcomeText) - 2
 		if (titleWidth < 2)
 			return (
 				<Text color={taskletReceiptColor(outcome.tone)} wrap="truncate-end">
-					[{outcome.label}]
+					{outcomeText}
 				</Text>
 			)
 		let title = taskletReceiptTitle(receipt).replace(/\s+/g, " ").trim()
@@ -140,7 +143,7 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
 				<Text bold={headerBold} color={headerColor}>
 					{title}
 				</Text>{" "}
-				<Text color={taskletReceiptColor(outcome.tone)}>[{outcome.label}]</Text>
+				<Text color={taskletReceiptColor(outcome.tone)}>{outcomeText}</Text>
 			</Text>
 		)
 	}
@@ -162,6 +165,7 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
 					<Text color={headerColor}>{header}</Text>
 				</Text>{" "}
 				<Text color={statusColor}>{isRunning ? <Spinner type="dots" /> : statusIcon}</Text>
+				{displayStatus && <Text {...styles.tool.metadata}> {displayStatus}</Text>}
 			</Text>
 		)
 	}
@@ -172,8 +176,8 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
 			<Text bold={headerBold}>
 				<Text color={headerColor}>{header}</Text>
 			</Text>{" "}
-			<Text color={statusColor}>{isRunning ? <Spinner type="dots" /> : statusIcon}</Text>{" "}
-			{displayStatus && <Text {...styles.tool.metadata}>{displayStatus}</Text>}
+			<Text color={statusColor}>{isRunning ? <Spinner type="dots" /> : statusIcon}</Text>
+			{displayStatus && <Text {...styles.tool.metadata}> {displayStatus}</Text>}
 		</Text>
 	)
 }

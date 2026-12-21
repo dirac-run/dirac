@@ -22,9 +22,7 @@ export async function runInkApp(element: any, cleanup: () => Promise<void>): Pro
 	}
 
 	// Note: incrementalRendering is enabled to reduce terminal bandwidth and improve responsiveness.
-	// We previously disabled this due to resize glitches, but our useTerminalSize hook now
-	// handles this by clearing the screen and forcing a full React remount on resize,
-	// which resets Ink's internal line tracking.
+	// useTerminalSize handles resize recovery separately for live views and committed transcripts.
 	const { waitUntilExit, unmount } = render(element, {
 		exitOnCtrlC: true,
 		patchConsole: false,

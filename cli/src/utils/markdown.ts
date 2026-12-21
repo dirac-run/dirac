@@ -82,6 +82,9 @@ function renderToken(token: Token, width: number, color?: string): string {
 		}
 		case "blockquote":
 			return `${styleText("│ ", styles.markdown.blockquoteBar)}${renderTokens((token as Tokens.Blockquote).tokens, width, color)}`
+		case "def":
+			// Reference definitions are already resolved at the link, not displayed as prose.
+			return ""
 		case "space":
 			return "\n"
 		case "strong":

@@ -21,14 +21,15 @@ export interface VisibleWindow<T> {
 
 export type LocalSlashCommandPanel =
 	| {
-			type: CliPanelType.SETTINGS
-			initialMode?: "model-picker" | "featured-models" | "provider-picker"
-			initialModelKey?: "actModelId" | "planModelId"
-	  }
+		type: CliPanelType.SETTINGS
+		initialMode?: "model-picker" | "featured-models" | "provider-picker"
+		initialModelKey?: "actModelId" | "planModelId"
+	}
 	| { type: CliPanelType.HISTORY }
 	| { type: CliPanelType.HELP }
 	| { type: CliPanelType.SKILLS }
 	| { type: CliPanelType.USAGE }
+	| { type: CliPanelType.STATUSLINE }
 	| { type: CliPanelType.AGENTS }
 
 export interface LocalSlashCommandContext {
@@ -40,6 +41,7 @@ export interface LocalSlashCommandContext {
 	toggleFastMode: () => void
 	toggleQuietMode: () => void
 	showAgentSnapshot: () => void
+	copyLastResponse: () => void
 }
 
 type LocalSlashCommandHandler = (context: LocalSlashCommandContext) => void
@@ -75,6 +77,11 @@ const LOCAL_SLASH_COMMANDS: Record<string, LocalSlashCommandHandler> = {
 	},
 	skills: openPanel({ type: CliPanelType.SKILLS }),
 	usage: openPanel({ type: CliPanelType.USAGE }),
+	statusline: openPanel({ type: CliPanelType.STATUSLINE }),
+	copy: ({ copyLastResponse, resetInputLine }) => {
+		copyLastResponse()
+		resetInputLine()
+	},
 	clear: ({ clearViewAndResetTask }) => clearViewAndResetTask(),
 	exit: ({ handleExit }) => handleExit(),
 	q: ({ handleExit }) => handleExit(),

@@ -17,10 +17,21 @@ function localCommandContext(): LocalSlashCommandContext {
 		toggleFastMode: vi.fn(),
 		toggleQuietMode: vi.fn(),
 		showAgentSnapshot: vi.fn(),
+		copyLastResponse: vi.fn(),
 	}
 }
 
 describe("executeLocalSlashCommand", () => {
+	it("opens the footer chooser locally and only executes /copy on its own", () => {
+		const context = localCommandContext()
+		expect(executeStandaloneLocalSlashCommand("/statusline", context)).toBe(true)
+		expect(context.setActivePanel).toHaveBeenCalledWith({ type: CliPanelType.STATUSLINE })
+		expect(executeStandaloneLocalSlashCommand("explain /copy", context)).toBe(false)
+		expect(executeStandaloneLocalSlashCommand("/copy", context)).toBe(true)
+		expect(context.copyLastResponse).toHaveBeenCalledOnce()
+		expect(context.resetInputLine).toHaveBeenCalledTimes(2)
+	})
+
 	it("prints a local snapshot without opening the inspector for /agents", () => {
 		const context = localCommandContext()
 		expect(executeStandaloneLocalSlashCommand(" /agents ", context)).toBe(true)

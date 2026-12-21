@@ -30,9 +30,17 @@ The CLI has an interactive React/Ink interface and a standalone output path for 
 
 Press **Enter** to submit a prompt. **Shift+Enter** inserts a newline when the terminal sends a distinct modified-Enter sequence (CSI-u `ESC [ 13 ; 2 u` or xterm modifyOtherKeys `ESC [ 27 ; 2 ; 13 ~`). **Shift+Down** also inserts a newline. If Enter and Shift+Enter send the same carriage return, use Shift+Down or configure a Shift+Enter mapping to one of these sequences; identical input bytes cannot be distinguished.
 
+When the composer shows `(steer)` or `(steer Goal)`, submit text to guide the active task or Goal without cancelling it. The transcript shows your message with **Queued for next turn**, then **Sent with next turn** when Dirac includes it in the next model request.
+
+At a file approval prompt, press **y** to approve or **n** to deny when the composer is empty. With a draft in progress, those keys edit the draft instead.
+
 **Ctrl+Up / Ctrl+Down** recall older/newer prompts from the current conversation and recent conversations in the same workspace. Recall fills the input without sending; edit and press Enter to submit. Moving forward past the newest prompt restores the original draft and cursor. Only text is recalled, not old attachments. Ordinary arrows still move the cursor or scroll the response. If the terminal or OS intercepts Ctrl+arrows, configure it to send `ESC [ 1 ; 5 A` / `ESC [ 1 ; 5 B`.
 
-Scrollable response cards, including proposed plans and follow-up responses, open at the beginning. Use **Down** for later lines and **Up** for earlier lines. In a multiline draft, arrows navigate the prompt first and scroll the response only at the draft's navigation boundaries. Editing a draft retains the response's scroll position.
+Finished answers print in full in terminal scrollback. Run **/copy** to copy the latest response as Markdown to the system clipboard without submitting a new turn. If the clipboard is unavailable, select the printed text instead.
+
+Live output, plans and permission previews remain scrollable with **Down** and **Up**. In a multiline draft, arrows navigate the prompt first and scroll the response only at the draft's navigation boundaries. Editing a draft or resizing the terminal keeps the scroll offset, though text may wrap differently at the new width.
+
+Run **/statusline** to customize the footer. Use **Up** and **Down** to select a field, **Space** to toggle or reset, **Enter** to save, and **Esc** to cancel. Preferences persist in the current Dirac configuration. Enabled permission overrides stay visible.
 
 **Standalone mode** is selected when **--yolo** or **--json** is present, stdin was piped, stdin is redirected, or stdout is redirected. It does not render the Ink interface.
 

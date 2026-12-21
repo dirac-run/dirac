@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useSyncExternalStore } from "react"
 
 interface TerminalSizeSnapshot {
 	columns: number
@@ -18,6 +18,7 @@ let snapshot: TerminalSizeSnapshot = {
 let previousColumns = snapshot.columns
 let resizeTimeout: ReturnType<typeof setTimeout> | null = null
 let isListening = false
+let transcriptWriter: ((text: string) => void) | undefined
 
 function readTerminalDimensions(): Pick<TerminalSizeSnapshot, "columns" | "rows"> {
 	return {
@@ -40,6 +41,7 @@ function remountAfterWidthResize(): void {
 function handleResize(): void {
 	const dimensions = readTerminalDimensions()
 	const widthChanged = dimensions.columns !== previousColumns
+	const narrowed = dimensions.columns < previousColumns
 	previousColumns = dimensions.columns
 
 	if (dimensions.columns !== snapshot.columns || dimensions.rows !== snapshot.rows) {
@@ -50,7 +52,11 @@ function handleResize(): void {
 	if (resizeTimeout) clearTimeout(resizeTimeout)
 	resizeTimeout = setTimeout(() => {
 		resizeTimeout = null
-		remountAfterWidthResize()
+		if (!transcriptWriter) return remountAfterWidthResize()
+		// A narrower terminal can rewrap the old composer above Ink's tracked rows.
+		// Let Ink remove its live frame, advance the old screen into native scrollback,
+		// then repaint just the live UI. Remounting <Static> would replay every answer.
+		if (narrowed) transcriptWriter("\n".repeat(snapshot.rows) + "\x1b[H")
 	}, RESIZE_DEBOUNCE_MS)
 }
 
@@ -89,9 +95,16 @@ function getSnapshot(): TerminalSizeSnapshot {
 
 /**
  * Return the shared terminal dimensions and a remount key that advances after
- * debounced width changes. All consumers share one stdout resize listener and
- * one terminal-clear/remount cycle.
+ * debounced width changes. A chat with committed output supplies Ink's writer
+ * instead so the shared resize listener never clears or remounts its transcript.
  */
-export function useTerminalSize(): TerminalSizeSnapshot {
+export function useTerminalSize(writeAboveTranscript?: (text: string) => void): TerminalSizeSnapshot {
+	useEffect(() => {
+		if (!writeAboveTranscript) return
+		transcriptWriter = writeAboveTranscript
+		return () => {
+			transcriptWriter = undefined
+		}
+	}, [writeAboveTranscript])
 	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }

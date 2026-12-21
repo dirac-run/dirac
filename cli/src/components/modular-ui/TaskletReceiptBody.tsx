@@ -28,7 +28,7 @@ export function TaskletReceiptBody({ receipt }: { receipt: TaskletReceipt }) {
 					</Text>
 					{" — "}
 					<Text color={taskletReceiptColor(TASKLET_RECEIPT_OUTCOMES[row.outcome].tone)}>
-						{TASKLET_RECEIPT_OUTCOMES[row.outcome].label}
+						{row.outcome === "failed" ? theme.symbols.failure : TASKLET_RECEIPT_OUTCOMES[row.outcome].label}
 					</Text>
 					{row.observedState && (
 						<Text color={theme.muted}>{`\nObserved: ${TASKLET_STATE_LABELS[row.observedState]}`}</Text>
@@ -37,12 +37,12 @@ export function TaskletReceiptBody({ receipt }: { receipt: TaskletReceipt }) {
 					{row.choice && `\nChoice: ${row.choice}`}
 					{row.request && `\nRequest: ${row.request}`}
 					{row.decision && <Text color={theme.muted}>{`\nRequested decision: ${row.decision}`}</Text>}
-					{row.error && <Text color={theme.error}>{`\nError: ${row.error}`}</Text>}
+					{row.error && `\n${row.error}`}
 				</React.Fragment>
 			))}
 			{note && <Text color={theme.muted}>{`${receipt.rows.length ? "\n\n" : ""}${note}`}</Text>}
 			{receipt.error && (
-				<Text color={theme.error}>{`${receipt.rows.length || note ? "\n\n" : ""}Error: ${receipt.error}`}</Text>
+				<Text color={theme.toolBody}>{`${receipt.rows.length || note ? "\n\n" : ""}${receipt.error}`}</Text>
 			)}
 		</Text>
 	)

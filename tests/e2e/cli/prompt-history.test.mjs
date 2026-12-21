@@ -28,9 +28,11 @@ function composer(snapshot) {
 }
 
 function currentResponseLines(snapshot) {
-	const header = snapshot.lines.findLastIndex((line) => line.includes("Task Completed"))
+	const header = snapshot.scrollback.findLastIndex((line) => line.includes("Task Completed"))
 	assert.ok(header >= 0, snapshot.screen)
-	return snapshot.lines.slice(header).filter((line) => line.includes("Response line"))
+	const lines = snapshot.scrollback.slice(header).filter((line) => line.includes("Response line"))
+	assert.equal(lines.length, 80)
+	return lines
 }
 
 function inputCursor(snapshot) {
@@ -44,7 +46,7 @@ function inputCursor(snapshot) {
 async function submit(session, text, requests) {
 	await requestSession(session, { operation: "write", text })
 	await requestSession(session, { operation: "key", key: "Enter" })
-	const snapshot = await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
+	const snapshot = await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
 	assert.equal(snapshot.fixtureRequests, requests)
 	return snapshot
 }
@@ -83,10 +85,10 @@ for (const options of [
 			await submit(session, "first submitted prompt", 1)
 			await requestSession(session, { operation: "paste", text: "follow-up 😀\nsecond line" })
 			await requestSession(session, { operation: "key", key: "Enter" })
-			await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
-			const scrolled = await requestSession(session, { operation: "key", key: "Down" })
+			await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
+			const scrolled = await requestSession(session, { operation: "key", key: "Down", scrollback: true })
 			if (options.vimMode) await requestSession(session, { operation: "key", key: "Escape" })
-			const recalled = await requestSession(session, { operation: "key", key: "Ctrl+Up" })
+			const recalled = await requestSession(session, { operation: "key", key: "Ctrl+Up", scrollback: true })
 			assert.match(composer(recalled), /follow-up 😀/)
 			assert.match(composer(recalled), /second line/)
 			assert.equal(recalled.fixtureRequests, 2)
@@ -101,7 +103,7 @@ for (const options of [
 			}
 			await requestSession(session, { operation: "write", text: " edited" })
 			await requestSession(session, { operation: "key", key: "Enter" })
-			const completed = await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
+			const completed = await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
 			assert.equal(completed.fixtureRequests, 3)
 			await requestSession(session, { operation: "write", text: "/sett" })
 			const menu = await requestSession(session, { operation: "wait", text: "❯ /settings" })
@@ -168,7 +170,7 @@ test("#269: browsing restores large paste contents, cursor, and resize retention
 	const resized = await requestSession(session, { operation: "resize", cols: 60, rows: 24 })
 	assert.match(composer(resized), /\[Pasted text #1|Preserved pasted content/)
 	await requestSession(session, { operation: "key", key: "Enter" })
-	const completed = await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
+	const completed = await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
 	assert.equal(completed.fixtureRequests, 2)
 	await requestSession(session, { operation: "key", key: "Ctrl+Up" })
 	const recalled = await requestSession(session, { operation: "key", key: "Home" })

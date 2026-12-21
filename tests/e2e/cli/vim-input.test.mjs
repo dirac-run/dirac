@@ -70,7 +70,7 @@ for (const dimensions of [
 			assert.match(inserted.screen, /replacement/)
 			assert.doesNotMatch(inserted.screen, /ireplacement/)
 			await requestSession(session, { operation: "key", key: "Enter" })
-			const completed = await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
+			const completed = await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
 			assert.equal(completed.fixtureRequests, 1)
 		},
 	)
@@ -140,7 +140,7 @@ test(
 		// Exercise resizing in the conversation, not the independently overflowing welcome art.
 		await requestSession(session, { operation: "write", text: "Start a conversation." })
 		await requestSession(session, { operation: "key", key: "Enter" })
-		await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
+		await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
 		await requestSession(session, { operation: "paste", text: "first 😀\r\nsecond é界\r\nthird" })
 		await requestSession(session, { operation: "key", key: "Escape" })
 		const emoji = await requestSession(session, { operation: "write", text: "ggw" })
@@ -151,7 +151,11 @@ test(
 		assert.match(restored.screen, /first 😀/)
 		const last = await requestSession(session, { operation: "write", text: "j$" })
 		assert.equal(inputCursor(last).text, "界")
-		const resized = await requestSession(session, { operation: "resize", cols: 40, rows: 20 })
+		await requestSession(session, { operation: "resize", cols: 40, rows: 20 })
+		await delay(400) // Wait for the debounced width-change redraw.
+		const resized = await requestSession(session, { operation: "screen", scrollback: true })
+		assert.equal(resized.scrollback.filter((line) => line.includes("Response line")).length, 80)
+		assert.equal(resized.lines.filter((line) => line.includes("first 😀")).length, 1, "No ghost draft after reflow")
 		assert.match(resized.screen, /NORMAL/)
 		assert.equal(inputCursor(resized).text, "界")
 		const back = await requestSession(session, { operation: "key", key: "Backspace" })
@@ -167,7 +171,7 @@ test(
 		await requestSession(session, { operation: "key", key: "Home" })
 		assert.equal(inputCursor(await requestSession(session, { operation: "key", key: "End" })).text, "界")
 		await requestSession(session, { operation: "key", key: "Enter" })
-		const completed = await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
+		const completed = await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
 		assert.equal(completed.fixtureRequests, 2)
 		assert.match(completed.screen, /INSERT/)
 		await requestSession(session, { operation: "write", text: "follow-up" })
@@ -176,7 +180,7 @@ test(
 		assert.match(newline.screen, /follow-up/)
 		await requestSession(session, { operation: "write", text: "second line" })
 		await requestSession(session, { operation: "key", key: "Enter" })
-		const next = await requestSession(session, { operation: "wait", text: "Response line 01", timeoutMs: 30000 })
+		const next = await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
 		assert.equal(next.fixtureRequests, 3)
 	},
 )

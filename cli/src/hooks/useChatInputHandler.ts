@@ -53,6 +53,7 @@ interface UseChatInputHandlerProps {
 	toggleFastMode: () => void
 	toggleQuietMode: () => void
 	showAgentSnapshot: () => void
+	copyLastResponse: () => void
 	handleSubmit: (text: string, images: string[]) => void
 	handleExit: () => void
 	clearViewAndResetTask: () => void
@@ -127,6 +128,7 @@ export function useChatInputHandler({
 	toggleFastMode,
 	toggleQuietMode,
 	showAgentSnapshot,
+	copyLastResponse,
 	handleSubmit,
 	handleExit,
 	clearViewAndResetTask,
@@ -193,6 +195,7 @@ export function useChatInputHandler({
 			toggleFastMode,
 			toggleQuietMode,
 			showAgentSnapshot,
+			copyLastResponse,
 		}
 
 		const goalShortcut = getGoalKeyboardShortcut(input, key, goalStatus)
@@ -256,10 +259,8 @@ export function useChatInputHandler({
 			if (key.tab || key.return) {
 				const cmd = filteredCommands[selectedSlashIndex]
 				if (cmd) {
-					const isObservation = cmd.name === "agents" || cmd.name === "agent"
 					const standalone = /^\s*\/[a-zA-Z0-9_.-]*\s*$/.test(currentTextInput)
-					const wasLocalCommand =
-						(!isObservation || standalone) && executeLocalSlashCommand(cmd.name, localSlashCommandContext)
+					const wasLocalCommand = standalone && executeLocalSlashCommand(cmd.name, localSlashCommandContext)
 
 					if (wasLocalCommand) {
 						setSelectedSlashIndex(0)
@@ -467,7 +468,7 @@ export function useChatInputHandler({
 		if (key.return && !key.shift && !key.meta && input !== "\n" && !inMentionMode) {
 			// Runtime eligibility belongs to handleSubmit, which can accept input while a root sleeps.
 			if (
-				(/^\s*\/agents?\s*$/.test(currentTextInput) ||
+				(/^\s*\/(?:agents?|copy|statusline)\s*$/.test(currentTextInput) ||
 					((!isSpinnerActive || goalStatus !== undefined) && !isProcessing)) &&
 				executeStandaloneLocalSlashCommand(currentTextInput, localSlashCommandContext)
 			) {

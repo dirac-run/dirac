@@ -81,103 +81,184 @@ function inputCursor(snapshot) {
 }
 
 function responseLines(snapshot) {
-	return snapshot.lines.filter((line) => line.includes("Response line"))
+	return snapshot.lines.filter((line) => /Response line|Plan line/.test(line))
 }
 
-for (const fixture of ["long-response", "long-plan"]) {
-	for (const [cols, rows] of [
-		[100, 30],
-		[60, fixture === "long-plan" ? 20 : 30],
-	]) {
-		test(`#263: new ${fixture} cards start at the beginning (${cols}x${rows})`, { timeout: 60000 }, async (context) => {
-			const metadata = await startSession({ fixture, cols, rows })
-			context.after(() => stopAndRemove(metadata.session))
-			const session = metadata.session
-			const prefix = fixture === "long-plan" ? "Plan line" : "Response line"
-			const header = fixture === "long-plan" ? "Proposed Plan" : "Task Completed"
-			const visibleLines = (snapshot) => snapshot.lines.filter((line) => line.includes(prefix))
-			await requestSession(session, { operation: "wait", text: "@ files", timeoutMs: 30000 })
-			if (fixture === "long-plan") await requestSession(session, { operation: "key", key: "Tab" })
-			await requestSession(session, { operation: "write", text: "Give me a long response." })
-			await requestSession(session, { operation: "key", key: "Enter" })
-			const initial = await requestSession(session, { operation: "wait", text: header, timeoutMs: 30000 })
-			assert.equal(initial.fixtureRequests, 1)
-			assert.match(initial.screen, new RegExp(`${prefix} 01`), "A new response must show its beginning without scrolling")
-			assert.doesNotMatch(initial.screen, new RegExp(`${prefix} 80`))
-			const upAtTop = await requestSession(session, { operation: "key", key: "Up" })
-			assert.deepEqual(visibleLines(upAtTop), visibleLines(initial), "Up at the beginning must not move the body")
-			const down = await requestSession(session, { operation: "key", key: "Down", count: 4 })
-			assert.notDeepEqual(visibleLines(down), visibleLines(initial), "Down must scroll toward later response lines")
-			const typed = await requestSession(session, { operation: "write", text: "follow-up" })
-			assert.deepEqual(visibleLines(typed), visibleLines(down), "Draft edits must retain the response viewport")
-			const top = await requestSession(session, { operation: "key", key: "Up", count: 8 })
-			assert.match(top.screen, new RegExp(`${prefix} 01`))
-			const resized = await requestSession(session, { operation: "resize", cols: 80, rows: 32 })
-			assert.match(resized.screen, new RegExp(`${prefix} 01`), "Resizing at the beginning must retain the first line")
-			const bottom = await requestSession(session, { operation: "key", key: "Down", count: 80 })
-			assert.match(bottom.screen, new RegExp(`${prefix} 80`), "The end must remain reachable with Down")
-			// Width changes remount the composer, so enter the follow-up in the settled UI.
-			await requestSession(session, { operation: "key", key: "Ctrl+u" })
-			await requestSession(session, { operation: "write", text: "Another long response." })
-			await requestSession(session, { operation: "key", key: "Enter" })
-			const next = await requestSession(session, { operation: "wait", text: `${prefix} 01`, timeoutMs: 30000 })
-			assert.equal(next.fixtureRequests, 2)
-			// The previous completion is now printed in scrollback; inspect only the new card.
-			const newCard = next.screen.slice(next.screen.lastIndexOf(header))
-			assert.match(newCard, new RegExp(`${prefix} 01`))
-			assert.doesNotMatch(newCard, new RegExp(`${prefix} 80`), "Follow-up responses must also start at the beginning")
-		})
-	}
+for (const [cols, rows] of [[110, 30], [60, 20]]) {
+	test(`completed responses print once in full in native scrollback (${cols}x${rows})`, { timeout: 60000 }, async (context) => {
+		const { session } = await startSession({ fixture: "long-response", cols, rows })
+		context.after(() => stopAndRemove(session))
+		await requestSession(session, { operation: "wait", text: "@ files" })
+		await requestSession(session, { operation: "write", text: "Give me a long response." })
+		await requestSession(session, { operation: "key", key: "Enter" })
+		await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
+		const assertTranscript = async (copies) => {
+			const snapshot = await requestSession(session, { operation: "screen", scrollback: true })
+			const transcript = snapshot.scrollback.join("\n")
+			assert.equal((transcript.match(/Task Completed/g) ?? []).length, copies)
+			for (let number = 1; number <= 80; number++) {
+				const marker = `Response line ${String(number).padStart(2, "0")}:`
+				const lines = snapshot.scrollback.filter((line) => line.includes(marker))
+				assert.equal(lines.length, copies, `${marker} must be printed exactly once per completed turn`)
+				for (const line of lines) {
+					assert.match(line, /^ *Response line \d\d: deterministic CLI scrolling fixture\.$/, "Completion text must be selectable without a gutter or border")
+				}
+			}
+			assert.doesNotMatch(transcript.slice(transcript.indexOf("Task Completed")), /scroll ↓|↑ scroll/)
+			return snapshot
+		}
+		assert.match((await assertTranscript(1)).screen, /Response line 80/, "The completed answer's end must remain visible above the composer")
+		await requestSession(session, { operation: "write", text: "follow-up draft" })
+		await requestSession(session, { operation: "key", key: "Down", count: 2 })
+		await assertTranscript(1)
+		await requestSession(session, { operation: "resize", cols: 80, rows: 32 })
+		await delay(400)
+		await assertTranscript(1)
+		await requestSession(session, { operation: "key", key: "Enter" })
+		await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
+		const followup = await assertTranscript(2)
+		assert.equal(followup.fixtureRequests, 2)
+	})
+}
+
+// QUIET decisions remain sticky: archiving a final response must not disclose its body.
+test("QUIET completions archive the heading without disclosing the response", { timeout: 60000 }, async (context) => {
+	const { session } = await startSession({ fixture: "long-response", cols: 60, rows: 20 })
+	context.after(() => stopAndRemove(session))
+	await requestSession(session, { operation: "wait", text: "@ files" })
+	await requestSession(session, { operation: "write", text: "/quiet" })
+	await requestSession(session, { operation: "key", key: "Enter" })
+	await requestSession(session, { operation: "write", text: "Give me a long response." })
+	await requestSession(session, { operation: "key", key: "Enter" })
+	await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
+	const completed = await requestSession(session, { operation: "screen", scrollback: true })
+	const transcript = completed.scrollback.join("\n")
+	assert.equal(completed.fixtureRequests, 1)
+	assert.equal((transcript.match(/Task Completed/g) ?? []).length, 1)
+	assert.doesNotMatch(transcript, /Response line/)
+})
+
+test("narrow terminals keep task status on one line and long completions in scrollback", { timeout: 60000 }, async (context) => {
+	const { session } = await startSession({ cols: 48, rows: 24 })
+	context.after(() => stopAndRemove(session))
+	const welcome = await requestSession(session, { operation: "wait", text: "@ files" })
+	assert.match(welcome.screen, /tui-fixture.* Ready\n/)
+	await requestSession(session, { operation: "write", text: "/askDirac How are you?" })
+	await requestSession(session, { operation: "key", key: "Enter" })
+	await requestSession(session, { operation: "wait", text: "Start New Task" })
+	const completed = await requestSession(session, { operation: "screen", scrollback: true })
+	const transcript = completed.scrollback.join("\n")
+	assert.match(transcript, /Task Completed/)
+	for (let number = 1; number <= 80; number++) assert.match(transcript, new RegExp(`Response line ${String(number).padStart(2, "0")}:`))
+	assert.match(completed.screen, /tui-fixture.* ☑\n/)
+})
+
+test("a width change preserves the plan scroll position and draft", { timeout: 60000 }, async (context) => {
+	const { session } = await startSession({ fixture: "long-plan", cols: 60, rows: 30 })
+	context.after(() => stopAndRemove(session))
+	await requestSession(session, { operation: "wait", text: "@ files" })
+	await requestSession(session, { operation: "key", key: "Tab" })
+	await requestSession(session, { operation: "write", text: "Give me a long plan." })
+	await requestSession(session, { operation: "key", key: "Enter" })
+	await requestSession(session, { operation: "wait", text: "Proposed Plan" })
+	await requestSession(session, { operation: "write", text: "follow-up" })
+	const before = await requestSession(session, { operation: "key", key: "Down", count: 5 })
+	// The offset is five visual rows. At 60 columns each line wraps onto two rows.
+	assert.match(responseLines(before)[0], /Plan line 04/)
+	await requestSession(session, { operation: "resize", cols: 80, rows: 32 })
+	await delay(400) // Wait out the 300 ms width-change redraw.
+	const after = await requestSession(session, { operation: "screen" })
+	assert.match(responseLines(after)[0], /Plan line 06/)
+	assert.match(after.screen, /follow-up/)
+})
+
+// Completed responses are covered by native-scrollback assertions above; plans remain scrollable.
+for (const [cols, rows] of [[100, 30], [60, 20]]) {
+	test(`#263: new long-plan cards start at the beginning (${cols}x${rows})`, { timeout: 60000 }, async (context) => {
+		const metadata = await startSession({ fixture: "long-plan", cols, rows })
+		context.after(() => stopAndRemove(metadata.session))
+		const session = metadata.session
+		const prefix = "Plan line"
+		const header = "Proposed Plan"
+		const visibleLines = (snapshot) => snapshot.lines.filter((line) => line.includes(prefix))
+		await requestSession(session, { operation: "wait", text: "@ files", timeoutMs: 30000 })
+		await requestSession(session, { operation: "key", key: "Tab" })
+		await requestSession(session, { operation: "write", text: "Give me a long response." })
+		await requestSession(session, { operation: "key", key: "Enter" })
+		const initial = await requestSession(session, { operation: "wait", text: header, timeoutMs: 30000 })
+		assert.equal(initial.fixtureRequests, 1)
+		assert.match(initial.screen, new RegExp(`${prefix} 01`), "A new response must show its beginning without scrolling")
+		assert.doesNotMatch(initial.screen, new RegExp(`${prefix} 80`))
+		const upAtTop = await requestSession(session, { operation: "key", key: "Up" })
+		assert.deepEqual(visibleLines(upAtTop), visibleLines(initial), "Up at the beginning must not move the body")
+		const down = await requestSession(session, { operation: "key", key: "Down", count: 4 })
+		assert.notDeepEqual(visibleLines(down), visibleLines(initial), "Down must scroll toward later response lines")
+		const typed = await requestSession(session, { operation: "write", text: "follow-up" })
+		assert.deepEqual(visibleLines(typed), visibleLines(down), "Draft edits must retain the response viewport")
+		const top = await requestSession(session, { operation: "key", key: "Up", count: 8 })
+		assert.match(top.screen, new RegExp(`${prefix} 01`))
+		const resized = await requestSession(session, { operation: "resize", cols: 80, rows: 32 })
+		assert.match(resized.screen, new RegExp(`${prefix} 01`), "Resizing at the beginning must retain the first line")
+		const bottom = await requestSession(session, { operation: "key", key: "Down", count: 80 })
+		assert.match(bottom.screen, new RegExp(`${prefix} 80`), "The end must remain reachable with Down")
+		assert.match(bottom.screen, /follow-up/, "Resizing must retain the draft")
+		await requestSession(session, { operation: "key", key: "Ctrl+u" })
+		await requestSession(session, { operation: "write", text: "Another long response." })
+		await requestSession(session, { operation: "key", key: "Enter" })
+		const next = await requestSession(session, { operation: "wait", text: `${prefix} 01`, timeoutMs: 30000 })
+		assert.equal(next.fixtureRequests, 2)
+		// The previous plan is now printed in scrollback; inspect only the new card.
+		const newCard = next.screen.slice(next.screen.lastIndexOf(header))
+		assert.match(newCard, new RegExp(`${prefix} 01`))
+		assert.doesNotMatch(newCard, new RegExp(`${prefix} 80`), "Follow-up responses must also start at the beginning")
+	})
 }
 
 for (const [cols, rows] of [[100, 30], [60, 30]]) {
-	test(`#265: askDirac completions render Markdown throughout scrolling (${cols}x${rows})`, { timeout: 120000 }, async (context) => {
+	test(`#265: askDirac completions render full Markdown in scrollback (${cols}x${rows})`, { timeout: 120000 }, async (context) => {
 		const { session } = await startSession({ fixture: "markdown-response", cols, rows })
 		context.after(() => stopAndRemove(session))
 		await requestSession(session, { operation: "wait", text: "@ files", timeoutMs: 30000 })
 		await requestSession(session, { operation: "write", text: "/askDirac what are the auto-approved commands?" })
 		await requestSession(session, { operation: "key", key: "Enter" })
-		let snapshot = await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
+		await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
+		const snapshot = await requestSession(session, { operation: "screen", scrollback: true })
 		assert.equal(snapshot.fixtureRequests, 1)
-		assert.doesNotMatch(snapshot.screen, /## Auto-approved commands/, "Completion headings must not display raw Markdown")
+		assert.doesNotMatch(snapshot.scrollback.join("\n"), /## Auto-approved commands/, "Completion headings must not display raw Markdown")
 		const seen = new Set()
-		for (let step = 0; step < 80; step++) {
-			for (const line of snapshot.lines) {
-				if (line.includes("Auto-approved commands") && !line.includes("/askDirac")) seen.add("heading")
-				if (line.includes("Read-only commands")) {
-					assert.doesNotMatch(line, /\*\*/)
-					seen.add("bold")
-				}
-				if (line.includes("Inspect files with")) {
-					assert.match(line, /• Inspect files with/)
-					assert.doesNotMatch(line, /`/)
-					seen.add("list")
-				}
-				if (line.includes("2. Ask before making changes.")) seen.add("ordered")
-				if (line.includes("https://example.com/approvals")) {
-					assert.doesNotMatch(line, /\[approvals\]/)
-					seen.add("reference")
-				}
-				if (/Code \d\d:/.test(line)) {
-					assert.match(line, /│ echo "Code \d\d: \*\*literal\*\*" /, "Code must retain its border and literal contents off-screen")
-					seen.add("code")
-				}
-				if (line.includes("Approval summary:")) {
-					assert.doesNotMatch(line, /\*\*Approval/)
-					seen.add("end")
-				}
+		for (const line of snapshot.scrollback) {
+			if (line.includes("Auto-approved commands") && !line.includes("/askDirac")) seen.add("heading")
+			if (line.includes("Read-only commands")) {
+				assert.doesNotMatch(line, /\*\*/)
+				seen.add("bold")
 			}
-			if (seen.has("end")) break
-			snapshot = await requestSession(session, { operation: "key", key: "Down" })
+			if (line.includes("Inspect files with")) {
+				assert.match(line, /• Inspect files with/)
+				assert.doesNotMatch(line, /`/)
+				seen.add("list")
+			}
+			if (line.includes("2. Ask before making changes.")) seen.add("ordered")
+			if (line.includes("https://example.com/approvals")) {
+				assert.doesNotMatch(line, /\[approvals\]/)
+				seen.add("reference")
+			}
+			if (/Code \d\d:/.test(line)) {
+				assert.match(line, /│ echo "Code \d\d: \*\*literal\*\*" /, "Code must retain its border and literal contents off-screen")
+				seen.add("code")
+			}
+			if (line.includes("Approval summary:")) {
+				assert.doesNotMatch(line, /\*\*Approval/)
+				seen.add("end")
+			}
 		}
 		assert.deepEqual([...seen].sort(), ["bold", "code", "end", "heading", "list", "ordered", "reference"].sort())
-		const back = await requestSession(session, { operation: "key", key: "Up", count: 10 })
-		assert.match(back.screen, /│ echo "Code \d\d: \*\*literal\*\*" /)
 		await requestSession(session, { operation: "resize", cols: 80, rows: 32 })
 		await delay(400)
-		const resized = await requestSession(session, { operation: "key", key: "Down", count: 18 })
-		assert.match(resized.screen, /│ echo "Code \d\d: \*\*literal\*\*" /)
-		assert.doesNotMatch(resized.screen, /```/)
+		const resized = await requestSession(session, { operation: "screen", scrollback: true })
+		const transcript = resized.scrollback.join("\n")
+		assert.match(transcript, /│ echo "Code \d\d: \*\*literal\*\*" /)
+		assert.doesNotMatch(transcript, /```/)
+		assert.equal((transcript.match(/Task Completed/g) ?? []).length, 1, "Resizing must not reprint completed Markdown")
 	})
 }
 
@@ -226,10 +307,10 @@ for (const [cols, rows] of [
 			const back = await requestSession(session, { operation: "key", key: "Up", count: 10 })
 			assert.match(back.screen, /│ Code 3\.\d\d: \*\*literal\*\* /)
 			await requestSession(session, { operation: "resize", cols: 80, rows: 24 })
-			// Compare the settled UI after App's width-change remount debounce.
+			// The width-change redraw must keep the third code block visible.
 			await delay(400)
-			// App remounts reset scroll state; re-enter a code block at the new width.
-			const resized = await requestSession(session, { operation: "key", key: "Down", count: 8 })
+			const resized = await requestSession(session, { operation: "screen" })
+			assert.match(resized.screen, /│ Code 3\.\d\d: \*\*literal\*\* /)
 			const codeRows = resized.lines.filter((line) => /Code \d\.\d\d/.test(line))
 			assert.ok(codeRows.length > 0)
 			assert.doesNotMatch(resized.screen, /Markdown plan start\./)
@@ -239,22 +320,23 @@ for (const [cols, rows] of [
 }
 
 test(
-	"#259: the real built CLI navigates a pasted draft before scrolling a canned long response",
+	"#259: the real built CLI navigates a pasted draft before scrolling a canned long plan",
 	{ timeout: 60000 },
 	async (context) => {
-		const metadata = await startSession()
+		const metadata = await startSession({ fixture: "long-plan" })
 		context.after(() => stopAndRemove(metadata.session))
-		assert.equal(metadata.fixture, "long-response")
+		assert.equal(metadata.fixture, "long-plan")
 		assert.notEqual(metadata.cwd, REPO_ROOT)
 		const session = metadata.session
 		await requestSession(session, { operation: "wait", text: "@ files", timeoutMs: 30000 })
-		await requestSession(session, { operation: "write", text: "Give me a long response." })
+		await requestSession(session, { operation: "key", key: "Tab" })
+		await requestSession(session, { operation: "write", text: "Give me a long plan." })
 		await requestSession(session, { operation: "key", key: "Enter" })
-		await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
+		await requestSession(session, { operation: "wait", text: "Proposed Plan", timeoutMs: 30000 })
 		await requestSession(session, { operation: "key", key: "Down", count: 80 })
-		const completed = await requestSession(session, { operation: "wait", text: "Response line 80", timeoutMs: 30000 })
+		const completed = await requestSession(session, { operation: "wait", text: "Plan line 80", timeoutMs: 30000 })
 		assert.equal(completed.fixtureRequests, 1)
-		assert.match(completed.screen, /Task Completed/)
+		assert.match(completed.screen, /Proposed Plan/)
 		const draft = Array.from({ length: 15 }, (_, index) => `Draft line ${String(index + 1).padStart(2, "0")}`).join("\n")
 		const pasted = await requestSession(session, { operation: "paste", text: draft })
 		assert.match(pasted.screen, /Draft line 15/)
@@ -328,82 +410,72 @@ test(
 		assert.deepEqual(responseLines(unicodeDown), unicodeResponse)
 	},
 )
-for (const fixture of ["long-plan", "long-response"]) {
-	const dimensions =
-		fixture === "long-plan"
-			? [
-				[100, 30],
-				[60, 20],
-			]
-			: [[100, 30]]
-	for (const [cols, rows] of dimensions) {
-		test(`#262: editing a draft preserves a scrolled ${fixture} (${cols}x${rows})`, { timeout: 60000 }, async (context) => {
-			const metadata = await startSession({ fixture, cols, rows })
-			context.after(() => stopAndRemove(metadata.session))
-			const session = metadata.session
-			const linePrefix = fixture === "long-plan" ? "Plan line" : "Response line"
-			const visibleLines = (snapshot) => snapshot.lines.filter((line) => line.includes(linePrefix))
-			await requestSession(session, { operation: "wait", text: "@ files", timeoutMs: 30000 })
-			if (fixture === "long-plan") {
-				const mode = await requestSession(session, { operation: "key", key: "Tab" })
-				assert.match(mode.screen, /● Plan/)
-			}
-			await requestSession(session, { operation: "write", text: "Create a long plan." })
-			await requestSession(session, { operation: "key", key: "Enter" })
-			await requestSession(session, { operation: "wait", text: `${linePrefix} 01`, timeoutMs: 30000 })
-			await requestSession(session, { operation: "key", key: "Down", count: 160 })
-			const bottom = await requestSession(session, { operation: "wait", text: `${linePrefix} 80`, timeoutMs: 30000 })
-			assert.equal(bottom.fixtureRequests, 1)
-			assert.match(bottom.screen, fixture === "long-plan" ? /Proposed Plan/ : /Task Completed/)
-			const scrolled = await requestSession(session, { operation: "key", key: "Up", count: 8 })
-			const expected = visibleLines(scrolled)
-			assert.ok(expected.length > 0)
-			assert.notDeepEqual(expected, visibleLines(bottom), "Up must actually scroll the displayed body")
-			assert.doesNotMatch(scrolled.screen, new RegExp(`${linePrefix} 80`))
+for (const [cols, rows] of [[100, 30], [60, 20]]) {
+	test(`#262: editing a draft preserves a scrolled long-plan (${cols}x${rows})`, { timeout: 60000 }, async (context) => {
+		const metadata = await startSession({ fixture: "long-plan", cols, rows })
+		context.after(() => stopAndRemove(metadata.session))
+		const session = metadata.session
+		const linePrefix = "Plan line"
+		const visibleLines = (snapshot) => snapshot.lines.filter((line) => line.includes(linePrefix))
+		await requestSession(session, { operation: "wait", text: "@ files", timeoutMs: 30000 })
+		const mode = await requestSession(session, { operation: "key", key: "Tab" })
+		assert.match(mode.screen, /● Plan/)
+		await requestSession(session, { operation: "write", text: "Create a long plan." })
+		await requestSession(session, { operation: "key", key: "Enter" })
+		await requestSession(session, { operation: "wait", text: `${linePrefix} 01`, timeoutMs: 30000 })
+		await requestSession(session, { operation: "key", key: "Down", count: 160 })
+		const bottom = await requestSession(session, { operation: "wait", text: `${linePrefix} 80`, timeoutMs: 30000 })
+		assert.equal(bottom.fixtureRequests, 1)
+		assert.match(bottom.screen, /Proposed Plan/)
+		const scrolled = await requestSession(session, { operation: "key", key: "Up", count: 8 })
+		const expected = visibleLines(scrolled)
+		assert.ok(expected.length > 0)
+		assert.notDeepEqual(expected, visibleLines(bottom), "Up must actually scroll the displayed body")
+		assert.doesNotMatch(scrolled.screen, new RegExp(`${linePrefix} 80`))
 
-			const typed = await requestSession(session, { operation: "write", text: "x" })
-			assert.match(typed.screen, /│  x +│/)
-			assert.equal(typed.fixtureRequests, 1, "Editing must not submit a response")
-			assert.deepEqual(visibleLines(typed), expected, "Typing one character must not jump to the bottom")
+		const typed = await requestSession(session, { operation: "write", text: "x" })
+		assert.match(typed.screen, /│  x +│/)
+		assert.equal(typed.fixtureRequests, 1, "Editing must not submit a response")
+		assert.deepEqual(visibleLines(typed), expected, "Typing one character must not jump to the bottom")
 
-			for (const action of [
-				{ operation: "write", text: "yz" },
-				{ operation: "key", key: "Left" },
-				{ operation: "write", text: "m" },
-				{ operation: "key", key: "Backspace" },
-				{ operation: "key", key: "Delete" },
-				{ operation: "key", key: "Ctrl+u" },
-				{ operation: "paste", text: "first\r\n界🙂e\u0301\r\nthird" },
-				{ operation: "key", key: "Shift+Enter" },
-			]) {
-				const edited = await requestSession(session, action)
-				assert.deepEqual(
-					visibleLines(edited),
-					expected,
-					`Draft edit must retain the body viewport: ${JSON.stringify(action)}`,
-				)
-				assert.equal(edited.fixtureRequests, 1)
-				assert.ok(inputCursor(edited))
-			}
+		for (const action of [
+			{ operation: "write", text: "yz" },
+			{ operation: "key", key: "Left" },
+			{ operation: "write", text: "m" },
+			{ operation: "key", key: "Backspace" },
+			{ operation: "key", key: "Delete" },
+			{ operation: "key", key: "Ctrl+u" },
+			{ operation: "paste", text: "first\r\n界🙂e\u0301\r\nthird" },
+			{ operation: "key", key: "Shift+Enter" },
+		]) {
+			const edited = await requestSession(session, action)
+			assert.deepEqual(
+				visibleLines(edited),
+				expected,
+				`Draft edit must retain the body viewport: ${JSON.stringify(action)}`,
+			)
+			assert.equal(edited.fixtureRequests, 1)
+			assert.ok(inputCursor(edited))
+		}
 
-			// Width changes remount the UI; compare settled frames at the new dimensions.
-			await requestSession(session, { operation: "resize", cols: 80, rows: 24 })
-			await delay(400)
-			const resized = await requestSession(session, { operation: "screen" })
-			const afterResize = await requestSession(session, { operation: "write", text: "r" })
-			assert.deepEqual(visibleLines(afterResize), visibleLines(resized))
-			assert.ok(inputCursor(afterResize))
+		// Width changes reflow the UI; compare settled frames at the new dimensions.
+		await requestSession(session, { operation: "resize", cols: 80, rows: 24 })
+		await delay(400)
+		const resized = await requestSession(session, { operation: "screen" })
+		const afterResize = await requestSession(session, { operation: "write", text: "r" })
+		assert.deepEqual(visibleLines(afterResize), visibleLines(resized))
+		assert.ok(inputCursor(afterResize))
 
-			// A newly submitted turn must start its new card at the beginning.
-			await requestSession(session, { operation: "key", key: "Ctrl+a" })
-			const beforeSubmit = await requestSession(session, { operation: "key", key: "Up", count: 8 })
-			assert.doesNotMatch(beforeSubmit.screen, new RegExp(`${linePrefix} 80`))
-			await requestSession(session, { operation: "key", key: "Enter" })
-			const next = await requestSession(session, { operation: "wait", text: `${linePrefix} 01`, timeoutMs: 30000 })
-			assert.equal(next.fixtureRequests, 2)
-		})
-	}
+		// A newly submitted turn must start its new card at the beginning.
+		await requestSession(session, { operation: "key", key: "Ctrl+a" })
+		const beforeSubmit = await requestSession(session, { operation: "key", key: "Up", count: 8 })
+		assert.doesNotMatch(beforeSubmit.screen, new RegExp(`${linePrefix} 80`))
+		await requestSession(session, { operation: "key", key: "Enter" })
+		const next = await requestSession(session, { operation: "wait", text: `${linePrefix} 01`, timeoutMs: 30000 })
+		assert.equal(next.fixtureRequests, 2)
+	})
 }
+
 for (const encoding of ["CSI-u", "modifyOtherKeys"]) {
 	for (const [cols, rows] of [
 		[100, 30],
@@ -452,7 +524,7 @@ for (const encoding of ["CSI-u", "modifyOtherKeys"]) {
 				assert.match(third.screen, /│  midright *│\n│  third *│/)
 				assert.equal(third.fixtureRequests, 0)
 				await requestSession(session, { operation: "key", key: "Enter" })
-				const completed = await requestSession(session, { operation: "wait", text: "Task Completed", timeoutMs: 30000 })
+				const completed = await requestSession(session, { operation: "wait", text: "Start New Task", timeoutMs: 30000 })
 				assert.equal(completed.fixtureRequests, 1, "Unmodified Enter must still submit")
 
 				await requestSession(session, { operation: "write", text: "follow-up first" })
@@ -460,7 +532,8 @@ for (const encoding of ["CSI-u", "modifyOtherKeys"]) {
 				const followUp = await requestSession(session, { operation: "write", text: "follow-up second" })
 				assert.match(followUp.screen, /│  follow-up first *│\n│  follow-up second *│/)
 				assert.equal(followUp.fixtureRequests, 1, "Shift+Enter must not submit a follow-up")
-				assert.deepEqual(responseLines(followUp), responseLines(completed))
+				const transcript = await requestSession(session, { operation: "screen", scrollback: true })
+				assert.equal(transcript.scrollback.filter((line) => line.includes("Response line")).length, 80, "Editing the follow-up must retain the full completion exactly once")
 			},
 		)
 	}
@@ -504,7 +577,7 @@ for (const [cols, rows] of [
 			await assert.rejects(readFile(path.join(metadata.cwd, CREATE_FILE_PATH)), { code: "ENOENT" })
 			if (cols === 180) {
 				await requestSession(session, { operation: "resize", cols: 60, rows: 20 })
-				// App remounts after the width-change debounce; verify like-sized settled frames.
+				// Verify settled frames after the width-change redraw.
 				await delay(400)
 				assertReadableCreationDescription(await requestSession(session, { operation: "screen" }))
 				await requestSession(session, { operation: "resize", cols, rows })

@@ -55,17 +55,17 @@ export const ICON_MAP: Record<string, { emoji: string; unicode: string; ascii: s
 	users: { emoji: "♟", unicode: "♟", ascii: "AGENTS" },
 	"clipboard-list": { emoji: "📋", unicode: "☷", ascii: "SUMMARY" },
 	"message-square-quote": { emoji: "❝", unicode: "❝", ascii: "ASK" },
-	"check-circle-2": { emoji: "✔", unicode: "✓", ascii: "DONE" },
+	"check-circle-2": { emoji: "☑", unicode: "☑", ascii: "DONE" },
 	bug: { emoji: "🐞", unicode: "◆", ascii: "BUG" },
 	map: { emoji: "🗺", unicode: "◇", ascii: "PLAN" },
 	zap: { emoji: "⚡", unicode: "ϟ", ascii: "SKILL" },
 	code: { emoji: "📝", unicode: "✎", ascii: "CODE" },
 	folder: { emoji: "📁", unicode: "▸", ascii: "DIR" },
-	check: { emoji: "✔", unicode: "✓", ascii: "OK" },
+	check: { emoji: "☑", unicode: "☑", ascii: "OK" },
 	"alert-triangle": { emoji: "⚠", unicode: "⚠", ascii: "WARN" },
 	info: { emoji: "ℹ", unicode: "ℹ", ascii: "INFO" },
 	"help-circle": { emoji: "❓", unicode: "?", ascii: "HELP" },
-	"message-square": { emoji: "💬", unicode: "❯", ascii: "MSG" },
+	"message-square": { emoji: "↔", unicode: "↔", ascii: "MSG" },
 	eye: { emoji: "👁", unicode: "◉", ascii: "VIEW" },
 	play: { emoji: "▶", unicode: "▶", ascii: "RUN" },
 	"stop-circle": { emoji: "🛑", unicode: "■", ascii: "STOP" },
@@ -81,8 +81,8 @@ export const ICON_MAP: Record<string, { emoji: string; unicode: string; ascii: s
 	globe: { emoji: "🌐", unicode: "⊕", ascii: "WEB" },
 	"chevron-right": { emoji: "›", unicode: "›", ascii: ">" },
 	"chevron-down": { emoji: "⌄", unicode: "⌄", ascii: "v" },
-	"check-circle": { emoji: "✔", unicode: "✓", ascii: "DONE" },
-	"x-circle": { emoji: "✖", unicode: "✕", ascii: "FAIL" },
+	"check-circle": { emoji: "☑", unicode: "☑", ascii: "DONE" },
+	"x-circle": { emoji: "×", unicode: "×", ascii: "FAIL" },
 	fast_forward: { emoji: "⏭", unicode: "⏭", ascii: "SKIP" },
 	ghost: { emoji: "👻", unicode: "◌", ascii: "GHOST" },
 }
@@ -113,9 +113,9 @@ export function getStatusIcon(status: CardStatus): string {
 		case CardStatus.RUNNING:
 			return "⠋"
 		case CardStatus.SUCCESS:
-			return "✓"
+			return theme.symbols.success
 		case CardStatus.ERROR:
-			return "✕"
+			return theme.symbols.failure
 		case CardStatus.SKIPPED:
 			return "↷"
 		case CardStatus.CANCELLED:
@@ -125,6 +125,12 @@ export function getStatusIcon(status: CardStatus): string {
 		case CardStatus.WAITING_FOR_INPUT:
 			return "?"
 	}
+}
+
+/** Generic terminal states are already conveyed by their status glyph. */
+export function getStatusLabel(status: CardStatus, label?: string): string {
+	const text = label ?? status.toLowerCase().replaceAll("_", " ")
+	return /^(success|error)$/i.test(text.trim()) ? "" : text
 }
 
 export function getStatusColor(status: CardStatus): string {

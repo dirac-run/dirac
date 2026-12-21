@@ -18,7 +18,7 @@ vi.mock("./AuthView", () => ({
 
 vi.mock("./ChatView", () => ({
 	ChatView: () => {
-		useInput(() => {})
+		useInput(() => { })
 		useEffect(() => views.ready("welcome"), [])
 		return <Text>ChatView</Text>
 	},
@@ -116,14 +116,20 @@ describe("App startup raw-mode ownership", () => {
 			expect(stdin.isRaw).toBe(true)
 			const startupRawModeChanges = [...stdin.rawModeChanges]
 
+			// Non-chat views still remount when the width changes.
+			views.resizeKey++
+			app.rerender(<App controller={{}} view="auth" />)
+			await vi.waitFor(() => expect(views.ready.mock.calls.filter(([view]) => view === "auth")).toHaveLength(2))
+			expect(stdin.rawModeChanges).toEqual(startupRawModeChanges)
+
 			stdin.write("w")
 			await vi.waitFor(() => expect(views.ready).toHaveBeenCalledWith("welcome"))
 			expect(stdin.rawModeChanges).toEqual(startupRawModeChanges)
 
-			// Exercise App's keyed resize remount, not the resize debounce hook.
+			// Chat redraws without unmounting the input handler.
 			views.resizeKey++
 			app.rerender(<App controller={{}} view="auth" />)
-			await vi.waitFor(() => expect(views.ready.mock.calls.filter(([view]) => view === "welcome")).toHaveLength(2))
+			expect(views.ready.mock.calls.filter(([view]) => view === "welcome")).toHaveLength(1)
 			expect(stdin.rawModeChanges).toEqual(startupRawModeChanges)
 
 			app.unmount()

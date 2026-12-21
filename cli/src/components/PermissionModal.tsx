@@ -5,6 +5,7 @@ import React from "react"
 import { clipTextToWindow } from "../utils/text-clipping"
 import { Markdown } from "./modular-ui/Markdown"
 import { cardBodyForDisplay } from "../utils/card-body"
+import { supportsApprovalShortcuts } from "../utils/chat"
 import { CardBody } from "./modular-ui/CardBody"
 import { CardHeader } from "./modular-ui/CardHeader"
 import { Diff } from "./modular-ui/Diff"
@@ -49,10 +50,11 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({
 				</Text>
 			</Box>
 			<Box flexDirection="column" flexGrow={1} overflow="hidden">
-				<Box flexShrink={0}>
+				{/* A wrapping header can use the spacer row without squeezing a row out of the diff. */}
+				<Box flexShrink={0} minHeight={2}>
 					<CardHeader header={card.header} icon={card.icon} status={card.status} />
 				</Box>
-				<Box flexDirection="column" marginTop={1}>
+				<Box flexDirection="column" flexShrink={0}>
 					{bodyRenderType === "markdown" ? (
 						<Markdown color={styles.tool.body.color} width={bodyColumns} maxLines={bodyLines} scrollOffset={scrollOffset}>{body}</Markdown>
 					) : bodyRenderType === "diff" ? (
@@ -85,7 +87,7 @@ function renderFooter(card: CardType, scrollOffset: number, maxScrollOffset: num
 						{choice.label}
 					</Text>
 				))
-			) : card.requireApproval && (!card.actions || card.actions.length === 0) ? (
+			) : supportsApprovalShortcuts(card) ? (
 				<Text color={theme.muted}>
 					<Text backgroundColor={theme.buttonPrimaryBg} color={theme.buttonPrimaryText}> y </Text> approve{"  "}
 					<Text backgroundColor={theme.buttonSecondaryBg} color={theme.buttonSecondaryText}> n </Text> deny

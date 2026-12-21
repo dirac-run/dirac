@@ -116,6 +116,7 @@ vi.mock("@/core/storage/StateManager", () => ({
 	StateManager: {
 		get: vi.fn(() => ({
 			subscribe: vi.fn(() => () => { }),
+			getApiConfiguration: () => ({}),
 			getGlobalSettingsKey: vi.fn((key: string) => {
 				if (key === "mode") return "act"
 				if (key === "yoloModeToggled") return false
@@ -254,6 +255,7 @@ describe("ChatView approve-all shortcut", () => {
 			enabled = patch.settings.autoApproveAllToggled
 		})
 		const controller = {
+			getPromptHistory: vi.fn(async () => []),
 			task: { getWorkingConfiguration: () => ({ settings: { autoApproveAllToggled: enabled } }), applyWorkingConfigurationUpdate },
 			postStateToWebview: vi.fn(async () => { }),
 		}
@@ -274,6 +276,7 @@ describe("ChatView approve-all shortcut", () => {
 		const stateManager = StateManager.get()
 		vi.spyOn(StateManager, "get").mockReturnValue(stateManager)
 		const controller = {
+			getPromptHistory: vi.fn(async () => []),
 			task: {
 				getWorkingConfiguration: () => ({ settings: { autoApproveAllToggled: false } }),
 				applyWorkingConfigurationUpdate: vi.fn().mockRejectedValue(new Error("configuration rejected")),
@@ -317,8 +320,8 @@ describe("ChatView Exit and Cleanup", () => {
 			expect(frame).toContain("@ files")
 			expect(frame).toContain("/ commands")
 			// Mode toggle
-			expect(frame).toContain("Plan")
-			expect(frame).toContain("Act")
+			expect(frame).toContain("Tab mode")
+			expect(frame).toContain("● Act")
 			const logoIndex = frame.indexOf("AsciiMotion")
 			const quoteIndex = frame.indexOf(`“${QUOTES[0]}”`)
 			const questionIndex = frame.indexOf(`Questions about Dirac? Query the code (v${CLI_VERSION})`)
@@ -403,8 +406,8 @@ describe("ChatView UI State During Exit", () => {
 		const onExit = createExitMock()
 		const { lastFrame } = render(<ChatView onExit={onExit} />)
 
-		// Footer contains auto-approve toggle
-		expect(lastFrame()).toContain("Auto-approve")
+		// Footer keeps shortcuts visible without advertising disabled settings.
+		expect(lastFrame()).toContain("@ files")
 		expect(lastFrame()).toContain(`Questions about Dirac? Query the code (v${CLI_VERSION}) directly using /askDirac`)
 		expect(lastFrame()).toContain("Input:")
 
@@ -417,7 +420,7 @@ describe("ChatView UI State During Exit", () => {
 		// Static content should still be present
 		expect(frameAfter).toContain(`Questions about Dirac? Query the code (v${CLI_VERSION}) directly using /askDirac`)
 		// Footer should still be present (only input is hidden)
-		expect(frameAfter).toContain("Auto-approve")
+		expect(frameAfter).toContain("@ files")
 		// Input should be hidden
 		expect(frameAfter).not.toContain("Input:")
 	})
@@ -435,6 +438,7 @@ describe("ChatView conversation follow-ups", () => {
 	])("submits input to the existing %s conversation rather than starting a new task", async (taskStatus) => {
 		const task = {
 			taskId: "original-task",
+			getWorkingConfiguration: () => ({ apiConfiguration: {} }),
 			canAcceptSteeringMessage: () => false,
 			submitCardResponse: vi.fn(async () => undefined),
 		}
@@ -470,7 +474,12 @@ describe("ChatView conversation follow-ups", () => {
 		UIActionButtonType.PROCEED,
 		UIActionButtonType.RETRY,
 	])("routes the cancelled task's %s action as lifecycle input to the restored task", async (action) => {
-		const oldTask = { taskId: "saved-task", canAcceptSteeringMessage: () => false, submitCardResponse: vi.fn() }
+		const oldTask = {
+			taskId: "saved-task",
+			getWorkingConfiguration: () => ({ apiConfiguration: {} }),
+			canAcceptSteeringMessage: () => false,
+			submitCardResponse: vi.fn(),
+		}
 		const restored = { taskId: "saved-task", submitCardResponse: vi.fn(async () => undefined) }
 		const controller = {
 			task: oldTask,
@@ -505,7 +514,12 @@ describe("ChatView conversation follow-ups", () => {
 	})
 
 	it("submits a reopened completed chat to the restored backing task", async () => {
-		const oldTask = { taskId: "saved-task", canAcceptSteeringMessage: () => false, submitCardResponse: vi.fn() }
+		const oldTask = {
+			taskId: "saved-task",
+			getWorkingConfiguration: () => ({ apiConfiguration: {} }),
+			canAcceptSteeringMessage: () => false,
+			submitCardResponse: vi.fn(),
+		}
 		const restored = { taskId: "saved-task", submitCardResponse: vi.fn(async () => undefined) }
 		const controller = {
 			task: oldTask,
@@ -557,6 +571,7 @@ describe("ChatView active input", () => {
 	function activeChat(overrides: Record<string, unknown> = {}) {
 		const task = {
 			taskId: "sleeping-root",
+			getWorkingConfiguration: () => ({ apiConfiguration: {} }),
 			canAcceptSteeringMessage: vi.fn(() => true),
 			enqueueSteeringMessage: vi.fn(async (_text: string): Promise<void> => undefined),
 			submitCardResponse: vi.fn(async (): Promise<void> => undefined),
@@ -584,6 +599,18 @@ describe("ChatView active input", () => {
 		} as any)
 		return { task, controller, setLastError }
 	}
+
+	it("shows ordinary task controls and the steering hint when the host clears a Goal", () => {
+		const { controller } = activeChat({ goal: null })
+		const app = render(<ChatView controller={controller} />)
+		try {
+			expect(app.lastFrame()).not.toMatch(/\(Goal\)|Ctrl\+G details/)
+			expect(app.lastFrame()).toContain("(steer)")
+			expect(app.lastFrame()).toContain("@ files")
+		} finally {
+			app.unmount()
+		}
+	})
 
 	it.each([
 		["/agent", false],
@@ -629,12 +656,8 @@ describe("ChatView active input", () => {
 		await delay()
 		capturedInput.handler!("\r", { return: true } as import("ink").Key)
 		await delay()
-		expect(task.submitCardResponse).toHaveBeenCalledWith(
-			"",
-			DiracAskResponse.MESSAGE,
-			"wake up with this user text",
-			undefined,
-		)
+		expect(task.enqueueSteeringMessage).toHaveBeenCalledExactlyOnceWith("wake up with this user text")
+		expect(task.submitCardResponse).not.toHaveBeenCalled()
 		expect(controller.prepareTaskForFollowUp).not.toHaveBeenCalled()
 		expect(controller.initTask).not.toHaveBeenCalled()
 		app.unmount()
@@ -649,6 +672,7 @@ describe("ChatView active input", () => {
 		expect(task.submitCardResponse).toHaveBeenCalledWith("", DiracAskResponse.MESSAGE, "actual pasted guidance", [
 			"image.png",
 		])
+		expect(task.enqueueSteeringMessage).not.toHaveBeenCalled()
 		expect(controller.prepareTaskForFollowUp).not.toHaveBeenCalled()
 		app.unmount()
 	})
@@ -656,7 +680,7 @@ describe("ChatView active input", () => {
 	it("blocks duplicate in-flight input and accepts another message after settlement", async () => {
 		const { task, controller } = activeChat()
 		let release!: () => void
-		task.submitCardResponse.mockImplementationOnce(
+		task.enqueueSteeringMessage.mockImplementationOnce(
 			() =>
 				new Promise<void>((resolve) => {
 					release = resolve
@@ -666,17 +690,17 @@ describe("ChatView active input", () => {
 		const first = latestChatInputProps.handleSubmit("first", [])
 		await delay()
 		await latestChatInputProps.handleSubmit("duplicate", [])
-		expect(task.submitCardResponse).toHaveBeenCalledTimes(1)
+		expect(task.enqueueSteeringMessage).toHaveBeenCalledTimes(1)
 		release()
 		await first
 		await latestChatInputProps.handleSubmit("second", [])
-		expect(task.submitCardResponse).toHaveBeenCalledTimes(2)
+		expect(task.enqueueSteeringMessage.mock.calls).toEqual([["first"], ["second"]])
 		app.unmount()
 	})
 
 	it("releases the submission latch after failure without clearing input", async () => {
 		const { task, controller, setLastError } = activeChat()
-		task.submitCardResponse.mockRejectedValueOnce(new Error("queue failed"))
+		task.enqueueSteeringMessage.mockRejectedValueOnce(new Error("queue failed"))
 		const app = render(<ChatView controller={controller} />)
 		latestChatInputProps.setTextInput("keep my input")
 		await delay()
@@ -684,7 +708,7 @@ describe("ChatView active input", () => {
 		expect(latestChatInputProps.textInputRef.current).toBe("keep my input")
 		expect(setLastError).toHaveBeenLastCalledWith(expect.stringContaining("queue failed"))
 		await latestChatInputProps.handleSubmit("retry", [])
-		expect(task.submitCardResponse).toHaveBeenCalledTimes(2)
+		expect(task.enqueueSteeringMessage).toHaveBeenCalledTimes(2)
 		app.unmount()
 	})
 
@@ -695,6 +719,7 @@ describe("ChatView active input", () => {
 		const app = render(<ChatView controller={controller} />)
 		await latestChatInputProps.handleSubmit("not accepted", [])
 		expect(task.submitCardResponse).not.toHaveBeenCalled()
+		expect(task.enqueueSteeringMessage).not.toHaveBeenCalled()
 		expect(controller.prepareTaskForFollowUp).not.toHaveBeenCalled()
 		app.unmount()
 	})
@@ -736,6 +761,34 @@ describe("ChatView active input", () => {
 			expect(task.submitCardResponse).not.toHaveBeenCalled()
 		}
 		app.unmount()
+	})
+
+	it.each([
+		["y", DiracAskResponse.APPROVE],
+		["n", DiracAskResponse.REJECT],
+	] as const)("routes %s only from an empty draft on a file approval with a preview action", async (key, decision) => {
+		const card = {
+			id: "file-approval",
+			status: "waiting_for_input",
+			requireApproval: true,
+			actions: ["approve", "reject", "view"].map((value) => ({ label: value, value })),
+		}
+		const { task, controller } = activeChat({
+			diracMessages: [{ id: card.id, ts: 1, content: { type: DiracMessageType.CARD, card } }],
+			uiActionState: { activeCardId: card.id, globalButtons: [], cardButtons: [] },
+		})
+		const app = render(<ChatView controller={controller} />)
+		try {
+			expect(latestChatInputProps.handleAskShortcuts(key, {}, "draft")).toBe(false)
+			expect(latestChatInputProps.handleAskShortcuts(key, {}, "")).toBe(true)
+			await delay()
+			expect(task.submitCardResponse).toHaveBeenCalledExactlyOnceWith(
+				card.id, decision, undefined, undefined, undefined, undefined, undefined,
+			)
+			expect(task.enqueueSteeringMessage).not.toHaveBeenCalled()
+		} finally {
+			app.unmount()
+		}
 	})
 
 	it.each([

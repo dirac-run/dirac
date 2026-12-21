@@ -34,6 +34,16 @@ function renderModal(overrides: Partial<Card>, width = 90): string {
 }
 
 describe("PermissionModal body rendering", () => {
+	it("keeps approval shortcuts when a file card also offers a diff preview", () => {
+		const actions = [
+			{ value: "approve", label: "Approve" },
+			{ value: "reject", label: "Reject" },
+			{ value: "view", label: "View diff" },
+		]
+		expect(renderModal({ actions })).toMatch(/y\s+approve\s+n\s+deny/)
+		expect(renderModal({ actions: [actions[2]] })).not.toContain("approve")
+	})
+
 	it.each(["create", "edit"])("left-aligns and wraps the %s description when diffs are separate", (operation) => {
 		const description = `Dirac wants to ${operation}`
 		const frame = renderModal({

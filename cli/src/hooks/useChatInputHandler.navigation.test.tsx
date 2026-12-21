@@ -85,6 +85,22 @@ it.each([true, false])("keeps /agents local while running and waiting for approv
 	app.unmount()
 })
 
+it.each([true, false])("keeps /copy local during a stream (menu: %s)", (menu) => {
+	const props = createInputProps({
+		textInputRef: { current: "/copy" },
+		cursorPosRef: { current: 5 },
+		filteredCommands: menu ? [{ name: "copy" }] : [],
+		isSpinnerActive: true,
+		isProcessing: true,
+	})
+	const app = render(<InputHarness {...props} />)
+	pressKey({ return: true }, "\r")
+	expect(props.copyLastResponse).toHaveBeenCalledOnce()
+	expect(props.handleSubmit).not.toHaveBeenCalled()
+	expect(props.resetInput).toHaveBeenCalledOnce()
+	app.unmount()
+})
+
 it("does not execute the observation menu command inside a prompt or attachment draft", () => {
 	const props = createInputProps({
 		textInputRef: { current: '"image.png" /agents' },
@@ -122,6 +138,7 @@ function createInputProps(overrides: Partial<ChatInputProps> = {}): ChatInputPro
 		toggleFastMode: vi.fn(),
 		toggleQuietMode: vi.fn(),
 		showAgentSnapshot: vi.fn(),
+		copyLastResponse: vi.fn(),
 		handleSubmit: vi.fn(),
 		handleExit: vi.fn(),
 		clearViewAndResetTask: vi.fn(),

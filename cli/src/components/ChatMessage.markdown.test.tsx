@@ -1,4 +1,4 @@
-import { DiracMessage, DiracMessageType } from "@shared/ExtensionMessage"
+import { DiracMessage, DiracMessageType, SteeringTranscriptStatus } from "@shared/ExtensionMessage"
 import { render } from "ink-testing-library"
 import React from "react"
 import { describe, expect, it, vi } from "vitest"
@@ -19,6 +19,21 @@ vi.mock("../hooks/useTerminalSize", () => ({
 }))
 
 describe("ChatMessage markdown rendering", () => {
+	it.each([
+		[SteeringTranscriptStatus.QUEUED, "Queued for next turn"],
+		[SteeringTranscriptStatus.SENT, "Sent with next turn"],
+	] as const)("shows %s steering status alongside bounded user text", (status, label) => {
+		const message: DiracMessage = {
+			id: "guidance",
+			ts: 1,
+			content: { type: DiracMessageType.MARKDOWN, role: "user", content: "Check this", steering: { status } },
+		}
+		const view = render(<ChatMessage message={message} maxContentLines={1} />)
+		expect(view.lastFrame()).toContain("Check this")
+		expect(view.lastFrame()).toContain(label)
+		view.unmount()
+	})
+
 	it("renders basic markdown elements correctly with appropriate styling", () => {
 		const message: DiracMessage = {
 			id: "1",

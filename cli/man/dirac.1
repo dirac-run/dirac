@@ -55,6 +55,16 @@ If Enter and Shift+Enter send the same carriage return, use Shift+Down
 or configure a Shift+Enter mapping to one of these sequences; identical
 input bytes cannot be distinguished.
 .PP
+When the composer shows \f[V](steer)\f[R] or \f[V](steer Goal)\f[R],
+submit text to guide the active task or Goal without cancelling it.
+The transcript shows your message with \f[B]Queued for next turn\f[R],
+then \f[B]Sent with next turn\f[R] when Dirac includes it in the next
+model request.
+.PP
+At a file approval prompt, press \f[B]y\f[R] to approve or \f[B]n\f[R]
+to deny when the composer is empty.
+With a draft in progress, those keys edit the draft instead.
+.PP
 \f[B]Ctrl+Up / Ctrl+Down\f[R] recall older/newer prompts from the
 current conversation and recent conversations in the same workspace.
 Recall fills the input without sending; edit and press Enter to submit.
@@ -65,12 +75,24 @@ Ordinary arrows still move the cursor or scroll the response.
 If the terminal or OS intercepts Ctrl+arrows, configure it to send
 \f[V]ESC [ 1 ; 5 A\f[R] / \f[V]ESC [ 1 ; 5 B\f[R].
 .PP
-Scrollable response cards, including proposed plans and follow-up
-responses, open at the beginning.
-Use \f[B]Down\f[R] for later lines and \f[B]Up\f[R] for earlier lines.
+Finished answers print in full in terminal scrollback.
+Run \f[B]/copy\f[R] to copy the latest response as Markdown to the
+system clipboard without submitting a new turn.
+If the clipboard is unavailable, select the printed text instead.
+.PP
+Live output, plans and permission previews remain scrollable with
+\f[B]Down\f[R] and \f[B]Up\f[R].
 In a multiline draft, arrows navigate the prompt first and scroll the
 response only at the draft\[cq]s navigation boundaries.
-Editing a draft retains the response\[cq]s scroll position.
+Editing a draft or resizing the terminal keeps the scroll offset, though
+text may wrap differently at the new width.
+.PP
+Run \f[B]/statusline\f[R] to customize the footer.
+Use \f[B]Up\f[R] and \f[B]Down\f[R] to select a field, \f[B]Space\f[R]
+to toggle or reset, \f[B]Enter\f[R] to save, and \f[B]Esc\f[R] to
+cancel.
+Preferences persist in the current Dirac configuration.
+Enabled permission overrides stay visible.
 .PP
 \f[B]Standalone mode\f[R] is selected when \f[B]\[en]yolo\f[R] or
 \f[B]\[en]json\f[R] is present, stdin was piped, stdin is redirected, or

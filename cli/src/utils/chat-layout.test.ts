@@ -69,6 +69,11 @@ describe("stable live viewport", () => {
 })
 
 describe("calculatePermissionModalLayout", () => {
+	it("leaves room for the composer, visible footer, and terminal cursor", () => {
+		expect(calculatePermissionModalLayout(60, 24).height).toBe(16)
+		expect(calculatePermissionModalLayout(60, 24, [], 2).height).toBe(18)
+	})
+
 	it("reserves one footer row per command choice without changing the modal size", () => {
 		const ordinary = calculatePermissionModalLayout(100, 30)
 		const command = calculatePermissionModalLayout(100, 30, ["Approve this command", "Allow network", "Allow files", "Reject"])

@@ -43,7 +43,7 @@ export const TaskStatusIndicator: React.FC<TaskStatusIndicatorProps> = ({ status
 	}, [projection.isBusy])
 
 	const color = getToneColor(projection.tone)
-	const dimColor = projection.tone === "muted" || projection.tone === "success"
+	const label = status === TaskStatus.COMPLETED ? theme.symbols.success : projection.label
 
 	return (
 		<Box>
@@ -52,8 +52,8 @@ export const TaskStatusIndicator: React.FC<TaskStatusIndicatorProps> = ({ status
 					{ASCII_SPINNER_FRAMES[frameIndex]}{" "}
 				</Text>
 			)}
-			<Text color={color} dimColor={dimColor}>
-				{projection.label}
+			<Text color={color}>
+				{label}
 			</Text>
 		</Box>
 	)

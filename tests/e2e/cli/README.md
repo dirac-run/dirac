@@ -88,11 +88,10 @@ Press Tab to enter Plan mode, submit a prompt, and wait for `Plan line 01`.
 Cards now open at the beginning; press Down to reach later lines. The #262
 regressions first scroll down and then up before asserting that editing retains
 the visible plan lines, including at narrow widths, with multiline and Unicode
-input, and after resizing. They also cover completed-response scrolling and
-verify that a newly submitted turn starts its new card at the beginning.
-The #263 regressions assert that completed responses and proposed plans open
-at their first line, retain their viewport during draft edits and resizing,
-remain scrollable in both directions, and reset to the beginning on follow-up.
+input, and after resizing. Proposed plans open at the start, remain scrollable
+in both directions, and reset to the beginning on follow-up. The `long-response`
+fixture prints its completed answer in full. Use `screen --scrollback` to check
+all 80 lines; the first line is normally above the visible screen.
 
 For #264 Markdown rendering regressions, use `--fixture markdown-plan`. This
 returns a plan with three long fenced code blocks separated by bold prose. Enter
@@ -106,8 +105,7 @@ For #265 response Markdown regressions, use `--fixture markdown-response` at
 100×30 or 60×30 and submit `/askDirac what are the auto-approved commands?`.
 The canned `respond:complete` answer contains headings, bold prose, inline code,
 lists, a reference link and a long fenced code block. Assertions check formatted
-rows throughout scrolling, literal code after its fence leaves the viewport,
-return scrolling and resizing. This tests rendering, not the accuracy of an
+rows and literal code in native scrollback. This tests rendering, not the accuracy of an
 answer about approvals; no live credentials or command execution are used.
 
 For file-creation approval regressions, opt into a deterministic `write_to_file`
@@ -156,6 +154,15 @@ response delay or live provider is used. These fixtures and `create-file` captur
 model request bodies in the isolated home's `mode-switch-requests.jsonl`;
 no credentials are captured. A failed test prints its retained session directory.
 Keep the default temporary workspace.
+
+`node --test tests/e2e/cli/response-controls.test.mjs` verifies `/copy` using
+a private clipboard command shim and exercises `/statusline` save and cancel
+in the fixture configuration. Neither action calls the provider.
+
+`node --test tests/e2e/cli/steering.test.mjs` uses `mode-stream` without switching
+modes. It checks that steering text appears while the stream is still open, the
+status changes from queued to sent, and both the transcript and the next model
+request contain the guidance exactly once.
 
 For existing-file edit approval scrolling (#266), use a seeded temporary file and
 real `read_file` → `edit_file` calls with two long insertions:

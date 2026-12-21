@@ -24,24 +24,12 @@ import {
 	searchWorkspaceFiles,
 } from "../utils/file-search"
 import { parseImagesFromInput } from "../utils/parser"
-import { extractSlashQuery, filterCommands, mergeCliSlashCommands } from "../utils/slash-commands"
+import { extractSlashQuery, filterCommands, type LocalSlashCommandPanel, mergeCliSlashCommands } from "../utils/slash-commands"
 import { getInputStorageKey } from "../utils/chat"
-import { CliPanelType } from "../types"
 import type { GoalStatus } from "@shared/goal"
 import type { GoalLifecycleAction } from "../utils/goals"
 
-export type ActivePanel =
-	| {
-			type: CliPanelType.SETTINGS
-			initialMode?: "model-picker" | "featured-models" | "provider-picker"
-			initialModelKey?: "actModelId" | "planModelId"
-	  }
-	| { type: CliPanelType.HISTORY }
-	| { type: CliPanelType.HELP }
-	| { type: CliPanelType.SKILLS }
-	| { type: CliPanelType.USAGE }
-	| { type: CliPanelType.AGENTS }
-	| null
+export type ActivePanel = LocalSlashCommandPanel | null
 
 interface PersistedInputState {
 	text: string
@@ -76,6 +64,7 @@ export interface ComposerActions {
 	toggleFastMode: () => void
 	toggleQuietMode: () => void
 	showAgentSnapshot: () => void
+	copyLastResponse: () => void
 }
 
 interface UseComposerProps {
@@ -369,8 +358,8 @@ export function useComposer({
 			.filter((item) =>
 				Boolean(
 					(item.cwdOnTaskInitialization && arePathsEqual(item.cwdOnTaskInitialization, workspacePath)) ||
-						(item.workspaceRootPath && arePathsEqual(item.workspaceRootPath, workspacePath)) ||
-						(item.shadowGitConfigWorkTree && arePathsEqual(item.shadowGitConfigWorkTree, workspacePath)),
+					(item.workspaceRootPath && arePathsEqual(item.workspaceRootPath, workspacePath)) ||
+					(item.shadowGitConfigWorkTree && arePathsEqual(item.shadowGitConfigWorkTree, workspacePath)),
 				),
 			)
 			.reverse()
@@ -473,6 +462,7 @@ export function useComposer({
 		setActivePanel,
 		handleAskShortcuts: (input, key, currentTextInput) => actionsRef.current.handleAskShortcuts(input, key, currentTextInput),
 		showAgentSnapshot: () => actionsRef.current.showAgentSnapshot(),
+		copyLastResponse: () => actionsRef.current.copyLastResponse(),
 		handleKeyboardSequence,
 		handleCtrlShortcut,
 		handleVimInput,

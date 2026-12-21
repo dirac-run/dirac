@@ -94,6 +94,8 @@ export const HelpPanelContent: React.FC<HelpPanelContentProps> = ({ onClose }) =
 					{[
 						["/settings", "Configure your API provider and preferences"],
 						["/models", "Switch AI models"],
+						["/copy", "Copy the last response as Markdown"],
+						["/statusline", "Choose details for the footer"],
 						["/history", "Browse previous tasks"],
 						["/agents", "Print a frozen local snapshot of active agents"],
 						["/agent", "Read agent transcripts; r refresh, n/p pages (no chat/control)"],

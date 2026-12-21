@@ -9,6 +9,7 @@ interface Message {
 	id: string
 	mutable?: boolean
 	rows?: number
+	keepWhole?: boolean
 }
 
 function TranscriptPartitionHarness({
@@ -27,9 +28,10 @@ function TranscriptPartitionHarness({
 		rowBudget === undefined
 			? undefined
 			: {
-					rowBudget,
-					estimateRows: (message) => message.rows ?? 1,
-				},
+				rowBudget,
+				estimateRows: (message) => message.rows ?? 1,
+				keepWhole: (message) => message.keepWhole === true,
+			},
 	)
 	return (
 		<Text>
@@ -94,6 +96,18 @@ describe("useTranscriptPartition", () => {
 		)
 
 		expect(view.lastFrame()).toBe("new-user|new-stream")
+	})
+
+	it("archives a displaced steering entry intact only after its status settles", () => {
+		const guidance = { id: "guidance", rows: 3, keepWhole: true }
+		const response = { id: "response", rows: 2 }
+		const view = render(
+			<TranscriptPartitionHarness messages={[{ ...guidance, mutable: true }, response]} rowBudget={3} />,
+		)
+		expect(view.lastFrame()).toBe("|guidance,response")
+		view.rerender(<TranscriptPartitionHarness messages={[guidance, response]} rowBudget={3} />)
+		expect(view.lastFrame()).toBe("guidance|response")
+		view.unmount()
 	})
 
 	it("keeps a partially visible finalized message dynamic", () => {

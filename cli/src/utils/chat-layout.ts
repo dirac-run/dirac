@@ -125,13 +125,18 @@ function clamp(value: number, min: number, max: number): number {
 	return Math.min(Math.max(value, min), max)
 }
 
-export function calculatePermissionModalLayout(terminalColumns: number, terminalRows: number, approvalChoiceLabels: readonly string[] = []): PermissionModalLayout {
+export function calculatePermissionModalLayout(
+	terminalColumns: number,
+	terminalRows: number,
+	approvalChoiceLabels: readonly string[] = [],
+	footerRows: number = ROWS.footer,
+): PermissionModalLayout {
 	const columns = Math.max(1, terminalColumns)
 	const rows = Math.max(1, terminalRows)
 	const availableWidth = Math.max(1, columns - 2)
 	const desiredWidth = Math.max(1, Math.floor(columns * 0.8))
 	const width = Math.min(availableWidth, desiredWidth)
-	const height = Math.max(1, Math.min(32, rows - 4))
+	const height = Math.max(1, Math.min(32, rows - ROWS.composer - footerRows - 1))
 	const approvalChoiceRows = approvalChoiceLabels.reduce(
 		(total, label, index) => total + wrapAnsi(`${index + 1} ${label}`, Math.max(1, width - 4), { hard: true, trim: false }).split("\n").length,
 		0,
