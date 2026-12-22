@@ -1,10 +1,10 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { type ClientCapabilities, PROTOCOL_VERSION } from "@agentclientprotocol/sdk"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 type JsonRpcFrame = {
 	jsonrpc?: string
@@ -24,12 +24,12 @@ class RawAcpClient {
 	#nextId = 1
 	#pending = new Map<number, { resolve: (frame: JsonRpcFrame) => void; reject: (error: Error) => void }>()
 
-	constructor(configDir: string, cwd: string, cliArgs: string[] = []) {
+	constructor(configDir: string, cwd: string, cliArgs: string[], env = process.env) {
 		const cliEntry = path.resolve(process.cwd(), "dist/cli.mjs")
-		this.child = spawn(process.execPath, [cliEntry, "--acp", "--config", configDir, "--cwd", cwd, ...cliArgs], {
+		this.child = spawn(process.execPath, [cliEntry, "--acp", "--config", configDir, ...cliArgs], {
 			stdio: ["pipe", "pipe", "pipe"],
 			cwd,
-			env: { ...process.env, VITEST: undefined },
+			env: { ...env, VITEST: undefined },
 		})
 		this.child.stdout.setEncoding("utf8")
 		this.child.stderr.setEncoding("utf8")
@@ -619,6 +619,53 @@ describe("ACP protocol conformance over raw stdio", () => {
 		}
 	}, 30_000)
 
+	it("keeps the project cwd after session/close and restart without --cwd (#291)", async () => {
+		const configDir = await temporaryDirectory("dirac-acp-config-")
+		const launchDir = await temporaryDirectory("dirac-acp-install-")
+		const cwd = await temporaryDirectory("dirac-acp-workspace-")
+		const historyFile = path.join(configDir, "data", "state", "taskHistory.json")
+		const fixtureUrl = new URL("../../../tests/e2e/cli/fixture-provider.mjs", import.meta.url)
+		const { startFixtureProvider } = await import(fixtureUrl.href)
+		const fixture = await startFixtureProvider(configDir)
+		const launch = async () => {
+			const client = new RawAcpClient(configDir, launchDir, [], {
+				PATH: process.env.PATH,
+				HOME: configDir,
+				USERPROFILE: configDir,
+				DIRAC_DIR: configDir,
+				DIRAC_NO_AUTO_UPDATE: "1",
+			})
+			clients.push(client)
+			await client.initialize()
+			return client
+		}
+		try {
+			const first = await launch()
+			const session = await first.request("session/new", { cwd, mcpServers: [] })
+			const sessionId = session.result?.sessionId as string
+			expect(await first.request("session/prompt", {
+				sessionId, prompt: [{ type: "text", text: "Please say hello." }],
+			})).toMatchObject({ result: { stopReason: "end_turn" } })
+			const expected = [{ ulid: sessionId, cwdOnTaskInitialization: cwd, workspaceRootPath: cwd }]
+			const readHistory = async () => JSON.parse(await readFile(historyFile, "utf8"))
+			await vi.waitFor(async () => expect(await readHistory()).toMatchObject(expected), { timeout: 5_000 })
+			const beforeClose = await stat(historyFile)
+			expect(await first.request("session/close", { sessionId })).toHaveProperty("result")
+			// Wait for the debounced close write, not the still-correct first-turn snapshot.
+			await vi.waitFor(async () => expect((await stat(historyFile)).mtimeMs).toBeGreaterThan(beforeClose.mtimeMs), {
+				timeout: 5_000,
+			})
+			expect(await readHistory()).toMatchObject(expected)
+			await first.close()
+
+			const second = await launch()
+			expect(await second.request("session/list", { cwd })).toMatchObject({ result: { sessions: [{ sessionId, cwd }] } })
+			expect(await second.request("session/list", { cwd: launchDir })).toMatchObject({ result: { sessions: [] } })
+		} finally {
+			await fixture.stop()
+		}
+	}, 30_000)
+
 	it("sends saved model context on the first follow-up after a process restart", async () => {
 		const requests: Array<{ messages: unknown[] }> = []
 		const server = createServer(async (request, response) => {
@@ -919,7 +966,7 @@ async function createClient(): Promise<{ client: RawAcpClient; cwd: string }> {
 }
 
 function createRawClient(configDir: string, cwd: string, cliArgs: string[] = []): RawAcpClient {
-	const client = new RawAcpClient(configDir, cwd, cliArgs)
+	const client = new RawAcpClient(configDir, cwd, ["--cwd", cwd, ...cliArgs])
 	clients.push(client)
 	return client
 }

@@ -699,6 +699,7 @@ export class Task {
 			taskState: this.taskState,
 			taskIsFavorited: this.taskIsFavorited,
 			updateTaskHistory: this.updateTaskHistory,
+			cwdOnTaskInitialization: this.cwd,
 			workspaceRootPath: this.workspaceManager?.getPrimaryRoot()?.path,
 		})
 

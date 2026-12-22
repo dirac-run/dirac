@@ -169,6 +169,8 @@ The default Dirac home is `~/.dirac`; state is stored below `~/.dirac/data`:
 
 `--config <path>` and `DIRAC_DIR` override the Dirac home. The selected working directory determines workspace storage and defaults to the current directory.
 
+ACP history retains the task's initial working directory through `session/close`, even when the editor launched Dirac elsewhere. For older records with conflicting paths, ACP uses `workspaceRootPath` before `cwdOnTaskInitialization`. After rebuilding, run `cd cli && npx vitest run src/acp/protocolConformance.test.ts src/agent/sessionHistory.test.ts -t '#291'` to check both cases.
+
 ACP session forks copy retained tasklets into the new root's directory and rebind their ownership to that root. Child handles, conversation IDs, outcomes, events, and private transcripts are retained; forking does not restart child execution. Changes or deletion in the fork must not affect the source session.
 
 After a fresh CLI build, verify this contract over actual ACP stdio with `cd cli && npx vitest run src/acp/protocolConformance.test.ts -t 'forks retained tasklets'`.

@@ -15,7 +15,6 @@ import {
 } from "@/shared/messages/content"
 import type { PresentationOperation } from "@/shared/PresentationOperation"
 import { Logger } from "@/shared/services/Logger"
-import { getCwd, getDesktopDir } from "@/utils/path"
 import { type ApiConversationOperation, getSavedApiConversationState, readPresentationHistory } from "../storage/conversationHistory"
 import {
 	appendApiConversationOperations,
@@ -67,6 +66,7 @@ interface MessageStateHandlerParams {
 	storageAddress?: TaskStorageAddress
 	ulid: string
 	taskIsFavorited?: boolean
+	cwdOnTaskInitialization?: string
 	workspaceRootPath?: string
 	updateTaskHistory: (historyItem: HistoryItem) => Promise<HistoryItem[]>
 	taskState: TaskState
@@ -86,7 +86,8 @@ interface PendingDurableInput {
 }
 
 export class MessageStateHandler extends EventEmitter<MessageStateHandlerEvents> {
-	private workspaceRootPath?: string
+	private readonly cwdOnTaskInitialization?: string
+	private readonly workspaceRootPath?: string
 	private apiConversationHistory: DiracStorageMessage[] = []
 	private apiConversationProviderState: ApiConversationProviderState = {}
 	private diracMessages: DiracMessage[] = []
@@ -225,6 +226,7 @@ export class MessageStateHandler extends EventEmitter<MessageStateHandlerEvents>
 		this.ulid = params.ulid
 		this.taskState = params.taskState
 		this.taskIsFavorited = params.taskIsFavorited ?? false
+		this.cwdOnTaskInitialization = params.cwdOnTaskInitialization
 		this.workspaceRootPath = params.workspaceRootPath
 		this.updateTaskHistory = params.updateTaskHistory
 	}
@@ -648,7 +650,6 @@ export class MessageStateHandler extends EventEmitter<MessageStateHandlerEvents>
 			const taskDirectory = await ensureTaskDirectoryExists(this.storageAddress)
 			const taskDirectorySize = await getFolderSize.loose(taskDirectory)
 
-			const cwd = await getCwd(getDesktopDir())
 			const shadowGitConfigWorkTree = await this.checkpointTracker?.getShadowGitConfigWorkTree()
 			if (this.persistenceRetired) return
 
@@ -670,7 +671,7 @@ export class MessageStateHandler extends EventEmitter<MessageStateHandlerEvents>
 				totalCost: apiMetrics.totalCost + this.taskState.utilityPermissionCost,
 				size: taskDirectorySize,
 				shadowGitConfigWorkTree,
-				cwdOnTaskInitialization: cwd,
+				cwdOnTaskInitialization: this.cwdOnTaskInitialization,
 				conversationHistoryDeletedRange: this.taskState.conversationHistoryDeletedRange,
 				isFavorited: this.taskIsFavorited,
 				workspaceRootPath: this.workspaceRootPath,

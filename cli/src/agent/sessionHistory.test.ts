@@ -49,6 +49,15 @@ describe("session history listing", () => {
 		expect(listLatestConversationHistoryItems()).toEqual([taskHistory[1], taskHistory[2]])
 	})
 
+	it("attributes older sessions to their workspace when close recorded the launch directory (#291)", () => {
+		const item = { ...taskHistory[1], workspaceRootPath: "/project", cwdOnTaskInitialization: "/agent" }
+		vi.mocked(StateManager.get, { partial: true }).mockReturnValue({ getGlobalStateKey: vi.fn().mockReturnValue([item]) })
+
+		expect(listLatestConversationHistoryItems("/project")).toEqual([item])
+		expect(listLatestConversationHistoryItems("/agent")).toEqual([])
+		expect(historyItemToSessionInfo(item).cwd).toBe("/project")
+	})
+
 	it("filters persisted sessions by workspace and exposes ACP session metadata", () => {
 		vi.mocked(StateManager.get).mockReturnValue({
 			getGlobalStateKey: vi.fn(() => taskHistory),

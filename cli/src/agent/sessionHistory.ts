@@ -23,8 +23,9 @@ export function getHistoryItemSessionId(historyItem: HistoryItem): string {
 
 export function getHistoryItemCwd(historyItem: HistoryItem, fallbackCwd?: string | null, defaultCwd?: string): string {
 	return (
-		historyItem.cwdOnTaskInitialization ||
+		// Older agents could overwrite the initialization cwd with the launch directory on close.
 		historyItem.workspaceRootPath ||
+		historyItem.cwdOnTaskInitialization ||
 		historyItem.shadowGitConfigWorkTree ||
 		fallbackCwd ||
 		defaultCwd ||
