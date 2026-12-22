@@ -66,7 +66,9 @@ Live output, proposed plans, and permission previews stay in a bounded view. Use
 
 Run `/statusline` to choose which details to show. Use **↑/↓** to select a field, **Space** to toggle it, **Enter** to save, or **Esc** to cancel. Choose **Reset to defaults** with **Space**, then save to restore the defaults. Your choices apply to the current Dirac configuration, not the workspace.
 
-The footer separates the model and agent activity from resource usage. Cost, cache hit rate, weekly Codex allowance remaining (when available), and Git diff statistics are optional. Enabled permission overrides stay visible.
+By default, the footer shows reasoning effort beside supported models, task cost when nonzero, and a **Shift+Tab** reminder for toggling auto-approval. If you previously saved a footer with **Cost** off, enable it in `/statusline` or reset to defaults.
+
+Optional fields include the exact context token count, a color-coded context bar, cache hit rate, weekly Codex allowance remaining (when available), Git diff statistics, and inactive indicators. Enabled permission overrides stay visible. Turn on **Full Goal footer** to include the resource and workspace rows during Goals. Narrow terminals omit lower-priority fields and shortcuts that don't fit.
 
 ### Changing models and inference speed
 

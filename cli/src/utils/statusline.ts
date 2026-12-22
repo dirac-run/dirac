@@ -2,8 +2,12 @@ import type { OpenAiCodexUsageSnapshot } from "@shared/openai-codex-usage"
 
 export const STATUS_LINE_FIELDS = [
 	{ key: "model", label: "Model", description: "Provider, model and Fast mode", defaultEnabled: true },
+	{ key: "reasoningEffort", label: "Reasoning effort", description: "Current level on supported models", defaultEnabled: true },
 	{ key: "agents", label: "Agents", description: "Active or saved tasklet activity", defaultEnabled: true },
 	{ key: "context", label: "Context usage", description: "Current context window used", defaultEnabled: true },
+	{ key: "tokens", label: "Token count", description: "Exact context tokens from the last request", defaultEnabled: false },
+	{ key: "contextBar", label: "Context bar", description: "Color-coded context usage", defaultEnabled: false },
+	{ key: "cost", label: "Cost", description: "Task cost, shown only when nonzero", defaultEnabled: true },
 	{
 		key: "weeklyRemaining",
 		label: "Weekly remaining (Codex)",
@@ -11,11 +15,12 @@ export const STATUS_LINE_FIELDS = [
 		defaultEnabled: false,
 	},
 	{ key: "cache", label: "Cache hit rate", description: "Shown only when nonzero", defaultEnabled: false },
-	{ key: "cost", label: "Cost", description: "Task cost, shown only when nonzero", defaultEnabled: false },
 	{ key: "workspace", label: "Workspace", description: "Workspace folder name", defaultEnabled: true },
 	{ key: "branch", label: "Git branch", description: "Current branch when available", defaultEnabled: true },
 	{ key: "diff", label: "Git diff", description: "Changed files and line counts", defaultEnabled: false },
-	{ key: "hints", label: "Keyboard hints", description: "History, files and command shortcuts", defaultEnabled: true },
+	{ key: "inactive", label: "Inactive indicators", description: "Off modes and zero active agents", defaultEnabled: false },
+	{ key: "hints", label: "Keyboard hints", description: "History, files, modes and approval shortcuts", defaultEnabled: true },
+	{ key: "goalDetails", label: "Full Goal footer", description: "Include resource and workspace rows in Goals", defaultEnabled: false },
 ] as const
 
 export type StatusLineField = (typeof STATUS_LINE_FIELDS)[number]["key"]

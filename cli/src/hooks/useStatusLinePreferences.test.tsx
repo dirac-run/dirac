@@ -32,10 +32,10 @@ beforeEach(() => {
 
 describe("useStatusLinePreferences", () => {
 	it("loads persisted fields without writing on mount", async () => {
-		vi.mocked(loadStatusLinePreferences).mockResolvedValue({ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: true })
+		vi.mocked(loadStatusLinePreferences).mockResolvedValue({ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: false })
 		const app = render(<Harness />)
 		await delay()
-		expect(latest.preferences.cost).toBe(true)
+		expect(latest.preferences.cost).toBe(false)
 		expect(loadStatusLinePreferences).toHaveBeenCalledWith("/isolated/data/cli-statusline.json")
 		expect(saveStatusLinePreferences).not.toHaveBeenCalled()
 		app.unmount()
@@ -50,9 +50,9 @@ describe("useStatusLinePreferences", () => {
 		)
 		const app = render(<Harness />)
 		await delay()
-		const next = { ...DEFAULT_STATUS_LINE_PREFERENCES, cost: true }
+		const next = { ...DEFAULT_STATUS_LINE_PREFERENCES, cost: false }
 		const saving = latest.savePreferences(next)
-		expect(latest.preferences.cost).toBe(false)
+		expect(latest.preferences.cost).toBe(true)
 		finish()
 		await saving
 		await delay()
@@ -69,7 +69,7 @@ describe("useStatusLinePreferences", () => {
 		)
 		const app = render(<Harness />)
 		await delay()
-		const next = { ...DEFAULT_STATUS_LINE_PREFERENCES, cost: true }
+		const next = { ...DEFAULT_STATUS_LINE_PREFERENCES, cost: false }
 		await latest.savePreferences(next)
 		finishRead({ ...DEFAULT_STATUS_LINE_PREFERENCES })
 		await delay()
@@ -93,7 +93,7 @@ describe("useStatusLinePreferences", () => {
 		vi.mocked(saveStatusLinePreferences).mockRejectedValue(new Error("disk full"))
 		const app = render(<Harness />)
 		await delay()
-		await expect(latest.savePreferences({ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: true })).rejects.toThrow("disk full")
+		await expect(latest.savePreferences({ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: false })).rejects.toThrow("disk full")
 		expect(latest.preferences).toEqual(DEFAULT_STATUS_LINE_PREFERENCES)
 		app.unmount()
 	})

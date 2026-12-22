@@ -13,7 +13,7 @@ const SONNET = "claude-sonnet-5-5"
 const DONE = "Model switch fixture completed."
 const TIMEOUT = 45_000
 
-async function setup(t, { speed = "default", flags = [] } = {}) {
+async function setup(t, { speed = "default", flags = [], separateModels = false } = {}) {
 	const home = await mkdtemp(path.join(tmpdir(), "dirac-model-switch-"))
 	let compatible
 	let session
@@ -66,7 +66,8 @@ async function setup(t, { speed = "default", flags = [] } = {}) {
 		actModeApiModelId: FABLE,
 		planModeApiModelId: FABLE,
 		actModeReasoningEffort: "medium",
-		planModeReasoningEffort: "medium",
+		planActSeparateModelsSetting: separateModels,
+		planModeReasoningEffort: separateModels ? "high" : "medium",
 		actModeInferenceSpeed: speed,
 		planModeInferenceSpeed: speed,
 		anthropicBaseUrl: `http://127.0.0.1:${anthropic.address().port}`,
@@ -89,7 +90,9 @@ async function setup(t, { speed = "default", flags = [] } = {}) {
 
 test("/models replaces the startup selection in the footer and next request", { timeout: TIMEOUT }, async t => {
 	const cli = await setup(t, { flags: ["--provider", "anthropic", "--model", FABLE, "--reasoning-effort", "medium"] })
-	assert.match(await cli.wait(FABLE), /anthropic: claude-fable-5-2 ·/)
+	const startup = await cli.wait(FABLE)
+	assert.match(startup, /anthropic: claude-fable-5-2 \(medium\) ·/)
+	assert.match(startup, /Shift\+Tab auto-approve/)
 	await cli.submit("/models")
 	await cli.key("Down")
 	assert.match(await cli.key("Enter"), /❯ claude-fable-5-2/)
@@ -101,13 +104,24 @@ test("/models replaces the startup selection in the footer and next request", { 
 	assert.match(await cli.wait("❯ Reasoning: high"), /Reasoning: high/)
 	const screen = await cli.key("Enter")
 	assert.doesNotMatch(screen, /Save selection/, "choosing an effort should apply the model without another confirmation")
-	assert.match(await cli.wait(`anthropic: ${SONNET} ·`), /@ files/, "the selection should close the picker and replace the startup override")
+	assert.match(await cli.wait(`anthropic: ${SONNET} (high) ·`), /@ files/, "the selection should close the picker and replace the startup override")
 	const saved = await cli.readSettings()
 	assert.equal(saved.actModeApiModelId, SONNET)
 	assert.equal(saved.actModeReasoningEffort, "high")
 	await cli.submit("/askDirac Verify the selected model.")
 	await cli.wait(DONE)
+	assert.match(await cli.wait("Context <1%"), /<\$0\.001/)
 	assert.deepEqual(cli.requests, [{ model: SONNET, effort: "high", speed: undefined }])
+})
+
+test("the footer follows separate Plan and Act effort settings", { timeout: TIMEOUT }, async t => {
+	const cli = await setup(t, { separateModels: true })
+	await cli.wait(`${FABLE} (medium) · ● Act`)
+	await cli.key("Tab")
+	await cli.wait(`${FABLE} (high) · ● Plan`)
+	await cli.key("Tab")
+	await cli.wait(`${FABLE} (medium) · ● Act`)
+	assert.deepEqual(cli.requests, [])
 })
 
 test("choosing a provider and a model without effort options applies the selection on Enter", { timeout: TIMEOUT }, async t => {
@@ -139,7 +153,7 @@ test("Escape from effort selection leaves the provider, model and effort unchang
 	await cli.key("Enter")
 	await cli.wait("Select reasoning effort")
 	await cli.key("Escape")
-	await cli.wait(`anthropic: ${FABLE} ·`)
+	await cli.wait(`anthropic: ${FABLE} (medium) ·`)
 	const saved = await cli.readSettings()
 	assert.equal(saved.actModeApiModelId, FABLE)
 	assert.equal(saved.actModeReasoningEffort, "medium")
@@ -147,20 +161,20 @@ test("Escape from effort selection leaves the provider, model and effort unchang
 
 test("/fast turns Fast mode off and back on", { timeout: TIMEOUT }, async t => {
 	const cli = await setup(t, { speed: "fast" })
-	await cli.wait(`${FABLE} fast`)
+	await cli.wait(`${FABLE} (medium) fast`)
 	await cli.submit("/fast")
-	assert.match(await cli.wait(`${FABLE} ·`), /anthropic: claude-fable-5-2 ·/)
+	await cli.wait(`anthropic: ${FABLE} (medium) ·`)
 	assert.equal((await cli.readSettings()).actModeInferenceSpeed, "fast", "/fast is session-only")
 	await cli.submit("/askDirac Verify standard inference.")
 	await cli.wait(DONE)
 	assert.deepEqual(cli.requests, [{ model: FABLE, effort: "medium", speed: undefined }])
 	await cli.submit("/fast")
-	await cli.wait(`${FABLE} fast`)
+	await cli.wait(`${FABLE} (medium) fast`)
 })
 
 test("/providers switches from Fast mode to a provider without inference speed controls", { timeout: TIMEOUT }, async t => {
 	const cli = await setup(t, { speed: "fast", flags: ["--speed", "fast"] })
-	await cli.wait(`${FABLE} fast`)
+	await cli.wait(`${FABLE} (medium) fast`)
 	await cli.submit("/providers")
 	await cli.write("OpenAI Compatible")
 	assert.match(await cli.wait("❯ OpenAI Compatible (Configured)"), /Select Provider/)

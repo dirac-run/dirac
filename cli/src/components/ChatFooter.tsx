@@ -4,10 +4,12 @@ import path from "node:path"
 import stringWidth from "string-width"
 import type { TaskStatus } from "@shared/ExtensionMessage"
 import type { OpenAiCodexUsageSnapshot } from "@shared/openai-codex-usage"
+import type { OpenaiReasoningEffort } from "@shared/storage/types"
 import { projectTaskStatus } from "@shared/taskStatusProjection"
 import type { TaskletActivitySummary } from "@shared/taskletObservation"
 import { theme } from "../constants/theme"
 import { useTerminalSize } from "../hooks/useTerminalSize"
+import { createContextBar } from "../utils/display"
 import type { GitDiffStats } from "../utils/git"
 import { DEFAULT_STATUS_LINE_PREFERENCES, getWeeklyRemainingPercent, type StatusLinePreferences } from "../utils/statusline"
 import type { VimMode } from "../utils/vim-editor"
@@ -16,6 +18,7 @@ import { TaskStatusIndicator } from "./modular-ui/TaskStatusIndicator"
 export interface ChatFooterProps {
 	mode: "act" | "plan"
 	modelId: string
+	reasoningEffort?: OpenaiReasoningEffort
 	fastModeEnabled: boolean
 	provider: string
 	lastApiReqTotalTokens: number
@@ -63,16 +66,24 @@ function fitFields(fields: string[], width: number): string {
 	return result
 }
 
-function formatAgentActivity(activity?: TaskletActivitySummary | null): string {
+function formatAgentActivity(activity: TaskletActivitySummary | null | undefined, showInactive: boolean): string {
 	if (!activity) return ""
 	if (activity.availability !== "live") return "Agents · saved"
-	if (!activity.activeCount) return ""
+	if (!activity.activeCount && !showInactive) return ""
 	return `Agents · ${activity.activeCount} active`
+}
+
+function formatModelLabel(model: string, effort: string, fast: boolean, width: number): string {
+	if (!model) return effort ? fitFields([`Effort ${effort}`], width) : ""
+	const suffix = `${effort ? ` (${effort})` : ""}${fast ? " fast" : ""}`
+	const available = width - stringWidth(suffix)
+	return available > 0 ? clipLabel(model, available) + suffix : clipLabel(model, width)
 }
 
 export const ChatFooter: React.FC<ChatFooterProps> = ({
 	mode,
 	modelId,
+	reasoningEffort,
 	fastModeEnabled,
 	provider,
 	lastApiReqTotalTokens,
@@ -97,6 +108,8 @@ export const ChatFooter: React.FC<ChatFooterProps> = ({
 	if (!show) return null
 	const width = Math.max(1, columns - 2)
 	const compact = columns < 64
+	const compactGoal = isGoalActive && !preferences.goalDetails
+	const cost = preferences.cost && totalCost > 0 ? (totalCost < 0.001 ? "<$0.001" : `$${totalCost.toFixed(3)}`) : ""
 	const modeLabel = mode === "plan" ? "Plan" : "Act"
 	const historyHint = columns < 48 ? "Ctrl+↑↓ prompts" : columns < 90 ? "Ctrl+↑/↓ history" : "Ctrl+↑/↓ previous prompts"
 	const workspaceName = workspacePath.includes("\\") ? path.win32.basename(workspacePath) : path.basename(workspacePath)
@@ -107,15 +120,20 @@ export const ChatFooter: React.FC<ChatFooterProps> = ({
 	]
 		.filter(Boolean)
 		.join(columns < 48 ? " " : " · ")
-	const activity = preferences.agents ? formatAgentActivity(taskletActivity) : ""
-	const model = preferences.model && modelId ? `${provider}: ${modelId}${fastModeEnabled ? " fast" : ""}` : ""
+	const inactive = preferences.inactive
+		? [!autoApproveAll ? "Auto-approve off" : "", !yoloMode ? "YOLO off" : "", !quietMode ? "Quiet off" : ""]
+		: []
+	const activity = preferences.agents ? formatAgentActivity(taskletActivity, preferences.inactive) : ""
+	const model = preferences.model && modelId ? `${provider}: ${modelId}` : ""
+	const effort = preferences.reasoningEffort && reasoningEffort ? reasoningEffort : ""
 	const status = projectTaskStatus(taskStatus)
 	const statusWidth = stringWidth(status.label) + (status.isBusy ? 2 : 0)
 	const modeMarker = `${theme.symbols.active} ${modeLabel}`
 	const modeWidth = isGoalActive ? 0 : stringWidth(modeMarker) + 3
 	const identityWidth = Math.max(0, width - statusWidth - modeWidth - 1)
-	const activityLabel = clipLabel(activity, Math.max(0, identityWidth - 3))
-	const modelLabel = clipLabel(model, Math.max(0, identityWidth - (activityLabel ? stringWidth(activityLabel) + 3 : 0)))
+	const activityLabel = fitFields([compactGoal ? cost : "", activity], identityWidth)
+	const modelWidth = identityWidth - (activityLabel ? stringWidth(activityLabel) + 3 : 0)
+	const modelLabel = formatModelLabel(model, effort, fastModeEnabled, modelWidth)
 	const hasIdentity = Boolean(modelLabel || activityLabel)
 	const contextPercent = contextWindowSize > 0 ? Math.min(100, (lastApiReqTotalTokens / contextWindowSize) * 100) : 0
 	const weeklyRemaining =
@@ -124,12 +142,17 @@ export const ChatFooter: React.FC<ChatFooterProps> = ({
 	const resources = fitFields(
 		[
 			preferences.context && contextPercent > 0 ? `Context ${contextPercent < 1 ? "<1" : Math.round(contextPercent)}%` : "",
+			cost,
+			preferences.tokens && lastApiReqTotalTokens > 0 ? `${lastApiReqTotalTokens.toLocaleString()} tokens` : "",
 			weeklyRemaining !== undefined ? `Weekly ${weeklyRemaining}% left` : "",
 			preferences.cache && cacheHitRate > 0 ? `Cache ${Math.round(Math.min(1, cacheHitRate) * 100)}%` : "",
-			preferences.cost && totalCost > 0 ? (totalCost < 0.001 ? "<$0.001" : `$${totalCost.toFixed(3)}`) : "",
 		],
 		width,
 	)
+	const bar = preferences.contextBar && contextPercent > 0 ? createContextBar(lastApiReqTotalTokens, contextWindowSize) : null
+	const showBar = bar && stringWidth(joinFields([resources, bar.filled + bar.empty])) <= width
+	const ratio = contextPercent / 100
+	const barColor = ratio > theme.contextDanger ? theme.error : ratio > theme.contextWarning ? theme.warning : theme.success
 	const workspace = fitFields(
 		[
 			preferences.workspace ? workspaceName || workspacePath : "",
@@ -137,35 +160,30 @@ export const ChatFooter: React.FC<ChatFooterProps> = ({
 			preferences.diff && gitDiffStats && gitDiffStats.files > 0
 				? `${gitDiffStats.files} file${gitDiffStats.files === 1 ? "" : "s"} +${gitDiffStats.additions} -${gitDiffStats.deletions}`
 				: "",
+			...inactive,
 		],
 		Math.max(0, width - (permissions ? stringWidth(permissions) + 3 : 0)),
 	)
 	const metadata = joinFields([workspace, permissions])
+	const goalMarker = `${modeLabel} (Goal)`
+	const goalPermissions = compactGoal ? permissions : ""
+	const goalPrefix = isGoalActive ? joinFields([goalMarker, goalPermissions]) : ""
+	const shortcuts = [
+		...(compact && isGoalActive ? ["@ files", historyHint] : [historyHint, "@ files"]),
+		"Tab mode",
+		compact ? "Shift+Tab auto" : "Shift+Tab auto-approve",
+		"/ commands",
+		compact ? "" : "Shift+Enter/↓ newline",
+		"/quiet",
+	]
 	const hints = fitFields(
 		[
+			isGoalActive ? (compact ? "Ctrl+G" : "Ctrl+G details") : "",
 			vimMode ? vimMode.toUpperCase() : "",
-			historyHint,
-			"@ files",
-			"/ commands",
-			"Tab mode",
-			compact ? "" : "Shift+Enter/↓ newline",
+			...(preferences.hints ? shortcuts : []),
+			...(compactGoal ? inactive : []),
 		],
-		width,
-	)
-	const goalMarker = `${modeLabel} (Goal)`
-	const goalHints = fitFields(
-		[
-			columns < 64 ? "Ctrl+G" : "Ctrl+G details",
-			vimMode ? vimMode.toUpperCase() : "",
-			...(preferences.hints
-				? [
-						...(compact ? ["@ files", historyHint] : [historyHint, "@ files"]),
-						"/ commands",
-						compact ? "" : "Shift+Enter/↓ newline",
-					]
-				: []),
-		],
-		Math.max(0, width - stringWidth(goalMarker) - (permissions ? stringWidth(permissions) + 3 : 0) - 3),
+		width - (goalPrefix ? stringWidth(goalPrefix) + 3 : 0),
 	)
 
 	return (
@@ -182,41 +200,35 @@ export const ChatFooter: React.FC<ChatFooterProps> = ({
 					<TaskStatusIndicator status={taskStatus} />
 				</Box>
 			</Box>
-			{isGoalActive ? (
+			{!compactGoal && (resources || showBar) && (
 				<Box paddingLeft={1} paddingRight={1} width={columns}>
 					<Text color={theme.muted} wrap="truncate-end">
-						<Text color={mode === "plan" ? theme.plan : theme.primary}>{goalMarker}</Text>
-						{permissions ? " · " : ""}
-						<Text color={yoloMode ? theme.warning : theme.muted}>{permissions}</Text>
-						{goalHints ? ` · ${goalHints}` : ""}
+						{resources}
+						{showBar && resources ? " · " : ""}
+						{showBar && <Text color={barColor}>{bar.filled}</Text>}
+						{showBar && bar.empty}
 					</Text>
 				</Box>
-			) : (
-				<React.Fragment>
-					{resources && (
-						<Box paddingLeft={1} paddingRight={1} width={columns}>
-							<Text color={theme.muted} wrap="truncate-end">
-								{resources}
-							</Text>
-						</Box>
-					)}
-					{metadata && (
-						<Box paddingLeft={1} paddingRight={1} width={columns}>
-							<Text color={theme.muted} wrap="truncate-end">
-								{workspace}
-								{workspace && permissions ? " · " : ""}
-								<Text color={yoloMode ? theme.warning : theme.muted}>{permissions}</Text>
-							</Text>
-						</Box>
-					)}
-					{preferences.hints && (
-						<Box paddingLeft={1} paddingRight={1} width={columns}>
-							<Text color={theme.muted} wrap="truncate-end">
-								{hints}
-							</Text>
-						</Box>
-					)}
-				</React.Fragment>
+			)}
+			{!compactGoal && metadata && (
+				<Box paddingLeft={1} paddingRight={1} width={columns}>
+					<Text color={theme.muted} wrap="truncate-end">
+						{workspace}
+						{workspace && permissions ? " · " : ""}
+						<Text color={yoloMode ? theme.warning : theme.muted}>{permissions}</Text>
+					</Text>
+				</Box>
+			)}
+			{(isGoalActive || preferences.hints) && (
+				<Box paddingLeft={1} paddingRight={1} width={columns}>
+					<Text color={theme.muted} wrap="truncate-end">
+						{isGoalActive && <Text color={mode === "plan" ? theme.plan : theme.primary}>{goalMarker}</Text>}
+						{goalPermissions ? " · " : ""}
+						<Text color={yoloMode ? theme.warning : theme.muted}>{goalPermissions}</Text>
+						{isGoalActive && hints ? " · " : ""}
+						{hints}
+					</Text>
+				</Box>
 			)}
 		</Box>
 	)

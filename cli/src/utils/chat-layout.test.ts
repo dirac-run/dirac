@@ -21,6 +21,11 @@ describe("calculateChatLayoutRows", () => {
 	})
 })
 describe("Goal summary allocation", () => {
+	it("leaves room for the full Goal footer in a short terminal", () => {
+		expect(calculateGoalSummaryRows(12, false, 4)).toBe(4)
+		expect(calculateGoalSummaryRows(8, false, 4)).toBe(4)
+	})
+
 	it("reserves compact Goal and footer rows while preserving a short-terminal transcript", () => {
 		const goalSummaryRows = calculateGoalSummaryRows(12, false)
 		const layout = calculateChatLayoutRows({

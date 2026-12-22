@@ -42,6 +42,8 @@ Live output, plans and permission previews remain scrollable with **Down** and *
 
 Run **/statusline** to customize the footer. Use **Up** and **Down** to select a field, **Space** to toggle or reset, **Enter** to save, and **Esc** to cancel. Preferences persist in the current Dirac configuration. Enabled permission overrides stay visible.
 
+The footer shows reasoning effort on supported models and nonzero task cost by default. **Shift+Tab** toggles auto-approval. Use **/statusline** to enable the token count, context bar, inactive indicators or full Goal footer.
+
 **Standalone mode** is selected when **--yolo** or **--json** is present, stdin was piped, stdin is redirected, or stdout is redirected. It does not render the Ink interface.
 
 In standalone text mode, stdout is reserved for the final completion result. Task IDs, progress, tool activity, verbose reasoning, summaries, warnings, and errors are written to stderr. Redirected output has no ANSI escape sequences unless color is explicitly forced.

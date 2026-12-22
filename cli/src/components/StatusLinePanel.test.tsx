@@ -37,7 +37,8 @@ describe("StatusLinePanel", () => {
 	it("shows current selections and keyboard instructions", () => {
 		const app = render(<StatusLinePanel preferences={DEFAULT_STATUS_LINE_PREFERENCES} onSave={vi.fn()} onClose={vi.fn()} />)
 		expect(app.lastFrame()).toContain("[x] Model")
-		expect(app.lastFrame()).toContain("[ ] Cost")
+		expect(app.lastFrame()).toContain("[x] Cost")
+		expect(app.lastFrame()).toContain("[x] Reasoning effort")
 		expect(app.lastFrame()).toContain("Reset to defaults")
 		expect(app.lastFrame()).toContain("Space toggle/reset · Enter save · Esc cancel")
 		app.unmount()
@@ -51,10 +52,10 @@ describe("StatusLinePanel", () => {
 		await press("", { downArrow: true })
 		await press(" ")
 		expect(app.lastFrame()).toContain("[ ] Model")
-		expect(app.lastFrame()).toContain("[ ] Agents")
+		expect(app.lastFrame()).toContain("[ ] Reasoning effort")
 		expect(onSave).not.toHaveBeenCalled()
 		await press("", { return: true })
-		expect(onSave).toHaveBeenCalledWith({ ...DEFAULT_STATUS_LINE_PREFERENCES, model: false, agents: false })
+		expect(onSave).toHaveBeenCalledWith({ ...DEFAULT_STATUS_LINE_PREFERENCES, model: false, reasoningEffort: false })
 		expect(onClose).toHaveBeenCalledOnce()
 		expect(DEFAULT_STATUS_LINE_PREFERENCES.model).toBe(true)
 		app.unmount()
@@ -75,14 +76,14 @@ describe("StatusLinePanel", () => {
 		const onSave = vi.fn()
 		const app = render(
 			<StatusLinePanel
-				preferences={{ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: true }}
+				preferences={{ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: false }}
 				onSave={onSave}
 				onClose={vi.fn()}
 			/>,
 		)
 		for (let index = 0; index < STATUS_LINE_FIELDS.length; index++) await press("", { downArrow: true })
 		await press(" ")
-		expect(app.lastFrame()).toContain("[ ] Cost")
+		expect(app.lastFrame()).toContain("[x] Cost")
 		expect(onSave).not.toHaveBeenCalled()
 		await press("", { return: true })
 		expect(onSave).toHaveBeenCalledWith(DEFAULT_STATUS_LINE_PREFERENCES)
@@ -109,7 +110,8 @@ describe("StatusLinePanel", () => {
 		const app = render(<StatusLinePanel preferences={DEFAULT_STATUS_LINE_PREFERENCES} onSave={vi.fn()} onClose={vi.fn()} />)
 		for (let index = 0; index < STATUS_LINE_FIELDS.length + 3; index++) await press("", { downArrow: true })
 		expect(app.lastFrame()).toContain("› Reset to defaults")
-		expect(app.lastFrame()).toContain("11/11")
+		const count = STATUS_LINE_FIELDS.length + 1
+		expect(app.lastFrame()).toContain(`${count}/${count}`)
 		expect(app.lastFrame()!.split("\n").length).toBeLessThanOrEqual(8)
 		app.unmount()
 	})

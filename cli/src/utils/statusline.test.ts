@@ -5,6 +5,7 @@ describe("status line defaults", () => {
 	it("enables high-value identity, context, workspace and hints without secondary metrics", () => {
 		expect(DEFAULT_STATUS_LINE_PREFERENCES).toEqual({
 			model: true,
+			reasoningEffort: true,
 			agents: true,
 			context: true,
 			workspace: true,
@@ -12,7 +13,11 @@ describe("status line defaults", () => {
 			hints: true,
 			weeklyRemaining: false,
 			cache: false,
-			cost: false,
+			cost: true,
+			tokens: false,
+			contextBar: false,
+			inactive: false,
+			goalDetails: false,
 			diff: false,
 		})
 	})

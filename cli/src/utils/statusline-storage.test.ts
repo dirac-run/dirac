@@ -37,7 +37,7 @@ describe("CLI status line storage", () => {
 
 	it("keeps --config profiles isolated via the existing DIRAC_DIR convention", async () => {
 		vi.stubEnv("DIRAC_DIR", path.join(directory, "first"))
-		await saveStatusLinePreferences({ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: true })
+		await saveStatusLinePreferences({ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: false })
 		vi.stubEnv("DIRAC_DIR", path.join(directory, "second"))
 		expect(await loadStatusLinePreferences()).toEqual(DEFAULT_STATUS_LINE_PREFERENCES)
 		expect(await fs.readdir(directory)).toEqual(["first"])
@@ -45,8 +45,8 @@ describe("CLI status line storage", () => {
 
 	it("fills missing known fields from defaults and ignores unknown fields", async () => {
 		const filePath = path.join(directory, "preferences.json")
-		await fs.writeFile(filePath, JSON.stringify({ version: 1, fields: { cost: true, futureField: true } }))
-		expect(await loadStatusLinePreferences(filePath)).toEqual({ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: true })
+		await fs.writeFile(filePath, JSON.stringify({ version: 1, fields: { cost: false, futureField: true } }))
+		expect(await loadStatusLinePreferences(filePath)).toEqual({ ...DEFAULT_STATUS_LINE_PREFERENCES, cost: false })
 	})
 
 	it.each([

@@ -188,11 +188,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
 	const pendingGoalStopTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined)
 	const [goalDetailsExpanded, setGoalDetailsExpanded] = useState(false)
 	const selectedGoal = taskState.goal
-	const goalSummaryRows = selectedGoal ? calculateGoalSummaryRows(terminalRows, goalDetailsExpanded) : 0
+	const footerRows = selectedGoal ? (preferences.goalDetails ? 4 : 2) : undefined
+	const goalSummaryRows = selectedGoal ? calculateGoalSummaryRows(terminalRows, goalDetailsExpanded, footerRows) : 0
 	const goalFooterVisible = !selectedGoal || shouldShowGoalFooter(terminalRows)
 
 	const hasSelectedGoal = !!selectedGoal
-	const footerRows = hasSelectedGoal ? 2 : undefined
 	const layoutRows = useMemo(
 		() =>
 			calculateChatLayoutRows({
@@ -1234,6 +1234,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 					cacheHitRate={footerStatus.cacheHitRate}
 					contextWindowSize={footerStatus.contextWindowSize}
 					fastModeEnabled={footerStatus.fastModeEnabled}
+					reasoningEffort={footerStatus.reasoningEffort}
 					gitBranch={footerStatus.gitBranch}
 					gitDiffStats={footerStatus.gitDiffStats}
 					isGoalActive={hasSelectedGoal}

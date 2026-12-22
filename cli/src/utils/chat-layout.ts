@@ -67,8 +67,8 @@ export function shouldShowGoalFooter(terminalRows: number): boolean {
 	return terminalRows >= MIN_TERMINAL_ROWS_FOR_GOAL_FOOTER
 }
 
-export function calculateGoalSummaryRows(terminalRows: number, detailsExpanded: boolean): number {
-	const footerRows = shouldShowGoalFooter(terminalRows) ? GOAL_FOOTER_ROWS : 0
+export function calculateGoalSummaryRows(terminalRows: number, detailsExpanded: boolean, goalFooterRows = GOAL_FOOTER_ROWS): number {
+	const footerRows = shouldShowGoalFooter(terminalRows) ? goalFooterRows : 0
 	const compactRows = clamp(
 		terminalRows - ROWS.composer - footerRows - MIN_VISIBLE_TRANSCRIPT_ROWS,
 		MIN_GOAL_SUMMARY_ROWS,

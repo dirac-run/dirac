@@ -1,8 +1,9 @@
-import { modelSupportsInferenceSpeed, type ModelInfo } from "@shared/api"
+import { getModelInfoForProvider, modelSupportsInferenceSpeed, type ModelInfo } from "@shared/api"
 import { DiracMessageType, TaskStatus, type ExtensionState } from "@shared/ExtensionMessage"
 import { getApiMetrics, getLastApiReqTotalTokens } from "@shared/getApiMetrics"
 import { getProviderDefaultModelId, getProviderModelIdKey, getProviderModelInfoKey } from "@shared/storage"
-import type { Mode } from "@shared/storage/types"
+import type { Mode, OpenaiReasoningEffort } from "@shared/storage/types"
+import { resolveReasoningEffortForModel } from "@shared/utils/reasoning-support"
 import type { Controller } from "@/core/controller"
 import { StateManager } from "@/core/storage/StateManager"
 import { useEffect, useMemo, useState } from "react"
@@ -20,6 +21,7 @@ interface UseChatFooterStatusProps {
 interface ChatFooterStatus {
 	provider: string
 	modelId: string
+	reasoningEffort?: OpenaiReasoningEffort
 	fastModeEnabled: boolean
 	lastApiReqTotalTokens: number
 	contextWindowSize: number
@@ -34,7 +36,26 @@ interface ChatFooterStatus {
 export function useChatFooterStatus({ ctrl, mode, taskState }: UseChatFooterStatusProps): ChatFooterStatus {
 	const configuration = ctrl?.task?.getWorkingConfiguration().apiConfiguration ?? taskState.apiConfiguration ?? StateManager.get().getApiConfiguration()
 	const provider = configuration[`${mode}ModeApiProvider`]
-	const modelId = provider ? configuration[getProviderModelIdKey(provider, mode)] ?? getProviderDefaultModelId(provider) ?? "" : ""
+	const profile = provider === "openai"
+		? configuration.openAiCompatibleProfiles?.find((item) => item.name === configuration[`${mode}ModeOpenAiProfileName`])
+		: undefined
+	const modelId = provider
+		? configuration[getProviderModelIdKey(provider, mode)] || profile?.modelId || getProviderDefaultModelId(provider) || ""
+		: ""
+	const modelInfoKey = provider && getProviderModelInfoKey(provider, mode)
+	const configuredInfo = modelInfoKey
+		? ((configuration as Record<string, unknown>)[modelInfoKey] as ModelInfo | undefined)
+		: undefined
+	const baseId = provider === "bedrock" ? configuration[`${mode}ModeAwsBedrockCustomModelBaseId`] ?? modelId : modelId
+	const modelInfo = {
+		...(provider && getModelInfoForProvider(provider, baseId)),
+		...(configuredInfo ?? (profile?.modelId === modelId ? profile.modelInfo : undefined)),
+	}
+	const reasoningEffort = resolveReasoningEffortForModel(
+		modelId,
+		{ ...modelInfo, reasoningEffortOptions: modelInfo.reasoningEffortOptions?.slice() },
+		configuration[`${mode}ModeReasoningEffort`],
+	)
 	const inferenceSpeed = configuration[`${mode}ModeInferenceSpeed`]
 	const fastModeEnabled = inferenceSpeed === "fast" && !!provider && modelSupportsInferenceSpeed(provider, modelId)
 
@@ -68,11 +89,7 @@ export function useChatFooterStatus({ ctrl, mode, taskState }: UseChatFooterStat
 			}
 		}
 
-		const modelInfoKey = provider && getProviderModelInfoKey(provider, mode)
-		if (modelInfoKey) {
-			const configModelInfo = (configuration as Record<string, unknown>)[modelInfoKey] as ModelInfo | undefined
-			if (configModelInfo?.contextWindow) return configModelInfo.contextWindow
-		}
+		if (modelInfo.contextWindow) return modelInfo.contextWindow
 
 		const providerData = provider && providerModels[provider]
 		if (providerData && modelId in providerData.models) {
@@ -80,11 +97,12 @@ export function useChatFooterStatus({ ctrl, mode, taskState }: UseChatFooterStat
 			if (modelInfo?.contextWindow) return modelInfo.contextWindow
 		}
 		return DEFAULT_CONTEXT_WINDOW
-	}, [configuration, provider, modelId, mode, taskState.diracMessages])
+	}, [modelInfo.contextWindow, provider, modelId, taskState.diracMessages])
 
 	return {
 		provider: provider ?? "",
 		modelId,
+		reasoningEffort,
 		fastModeEnabled,
 		lastApiReqTotalTokens,
 		contextWindowSize,

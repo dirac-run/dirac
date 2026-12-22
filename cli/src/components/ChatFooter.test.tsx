@@ -89,11 +89,46 @@ describe("ChatFooter hierarchy", () => {
 		expect(frame.split("\n")[0]).not.toContain("Context")
 	})
 
-	it("uses minimal defaults with secondary fields off", () => {
+	it("shows nonzero cost and the approval shortcut by default, keeping secondary fields off", () => {
+		terminal.columns = 100
 		const frame = renderFooter({ totalCost: 2, cacheHitRate: 0.8, gitDiffStats: { files: 2, additions: 5, deletions: 1 } })
-		expect(frame).not.toContain("$2")
+		expect(frame).toContain("$2.000")
+		expect(frame).toContain("Shift+Tab auto-approve")
+		expect(frame).toContain("/quiet")
 		expect(frame).not.toContain("Cache")
 		expect(frame).not.toContain("2 files")
+	})
+
+	it("keeps effort next to the model and lets users hide it, cost and shortcuts", () => {
+		const props = { reasoningEffort: "none" as const, totalCost: 0.0002, fastModeEnabled: true }
+		expect(renderFooter(props)).toContain("test-model (none) fast")
+		expect(renderFooter({ ...props, isGoalActive: true })).toContain("<$0.001")
+		const preferences = { ...DEFAULT_STATUS_LINE_PREFERENCES, reasoningEffort: false, hints: false, cost: false }
+		expect(renderFooter({ ...props, preferences })).not.toMatch(/none|Shift\+Tab|\$/)
+	})
+
+	it.each([false, true])("can restore detailed context, workspace and inactive indicators (Goal: %s)", (isGoalActive) => {
+		const preferences = { ...DEFAULT_STATUS_LINE_PREFERENCES, contextBar: true, tokens: true, inactive: true, goalDetails: true }
+		const frame = renderFooter({ preferences, isGoalActive })
+		expect(frame).toContain(`${defaults.lastApiReqTotalTokens.toLocaleString()} tokens`)
+		expect(frame).toContain("████████")
+		expect(frame).toContain("project · main")
+		expect(frame).toContain("Auto-approve off · YOLO off · Quiet off")
+		if (isGoalActive) expect(frame).toContain("Ctrl+G details")
+		expect(frame.split("\n")).toHaveLength(4)
+	})
+
+	it("prioritizes effort and nonzero cost over a long model name and optional metrics", () => {
+		terminal.columns = 42
+		const frame = renderFooter({
+			modelId: "long-model-".repeat(10),
+			reasoningEffort: "high",
+			totalCost: 0.23,
+			preferences: { ...DEFAULT_STATUS_LINE_PREFERENCES, tokens: true, contextBar: true },
+		})
+		expect(frame).toContain("… (high)")
+		expect(frame).toContain("$0.230")
+		for (const row of frame.split("\n")) expect(stringWidth(row)).toBeLessThanOrEqual(42)
 	})
 
 	it("supports optional metrics and suppresses unavailable weekly quotas", () => {
