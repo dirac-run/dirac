@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "version": "0.6.8",
+  "kind": "patch",
+  "announce": true,
+  "sourceTag": "v0.6.7",
+  "analyzedCommit": "9048efd64fc396f7ff1b31c29249947fb3870fd2",
+  "headline": "Updates and improvements",
+  "highlights": [
+    {
+      "id": "fix-2bf93ed7",
+      "title": "cover workspace cwd retention across session close",
+      "category": "fix",
+      "evidence": [
+        "2bf93ed76b4433c3dd2c9f1a265b357650764952"
+      ]
+    },
+    {
+      "id": "fix-256597db",
+      "title": "cli improvements",
+      "category": "fix",
+      "evidence": [
+        "256597dbc6d044e4a5c28dca1d483dae37632f2e"
+      ]
+    }
+  ]
+}
