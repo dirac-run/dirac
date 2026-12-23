@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { lstatSync } from "node:fs";
 import net from "node:net";
 import { AgentSideConnection } from "@agentclientprotocol/sdk";
 import { DiracAgent } from "../agent/DiracAgent.js";
@@ -11,6 +13,26 @@ import {
 
 export interface DetachedAcpServer {
 	close(): Promise<void>;
+}
+
+async function listenOnPrivateSocket(server: net.Server, socketPath: string): Promise<void> {
+	// Bind locally and synchronously: chmod after listen would leave a connection window.
+	// Windows named pipes do not use Unix file permissions.
+	const previousMask = process.platform === "win32" ? undefined : process.umask(0o177);
+	try {
+		server.listen({ path: socketPath, exclusive: true });
+	} finally {
+		if (previousMask !== undefined) process.umask(previousMask);
+	}
+
+	await once(server, "listening");
+	if (process.platform === "win32") return;
+
+	// An inherited default ACL can override umask. Fail before dispatching connections.
+	const socket = lstatSync(socketPath);
+	if (!socket.isSocket() || (socket.mode & 0o777) !== 0o600) {
+		throw new Error(`Detached ACP requires a Unix socket with mode 0600: ${socketPath}`);
+	}
 }
 
 /**
@@ -116,13 +138,13 @@ export async function listenForDetachedAcp(
 		});
 	});
 
-	await new Promise<void>((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(options.socketPath, () => {
-			server.off("error", reject);
-			resolve();
-		});
-	});
+	try {
+		await listenOnPrivateSocket(server, options.socketPath);
+	} catch (error) {
+		server.close();
+		await agent.shutdown();
+		throw error;
+	}
 
 	return {
 		async close(): Promise<void> {

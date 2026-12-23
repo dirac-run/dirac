@@ -251,7 +251,7 @@ Tool-selection options apply only to ordinary CLI tasks and are not persisted. T
 : Configure a provider for an ACP client, then exit. This is primarily used by clients that support ACP terminal authentication.
 
 **--listen** *socket*
-: Run ACP detached on a Unix socket. Implies **--acp**.
+: Run ACP detached on a Unix socket with mode `0600`. Implies **--acp**. Use a directory you own with mode `0700`. A new connection replaces the active client and receives pending approval requests.
 
 **--kanban**
 : Run `npx kanban --agent dirac`. This option does not accept a prompt.

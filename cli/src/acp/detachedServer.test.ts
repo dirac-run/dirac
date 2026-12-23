@@ -1,5 +1,6 @@
 import net from "node:net"
-import { mkdtemp, rm } from "node:fs/promises"
+import { chmodSync, existsSync, statSync } from "node:fs"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -155,7 +156,6 @@ beforeEach(async () => {
 	mocks.DiracAgent.instance = undefined
 	tempDirectory = await mkdtemp(path.join(tmpdir(), "dirac-detached-acp-"))
 	socketPath = path.join(tempDirectory, "agent.sock")
-	server = await listenForDetachedAcp({ socketPath, cwd: tempDirectory })
 })
 
 afterEach(async () => {
@@ -165,7 +165,51 @@ afterEach(async () => {
 	if (tempDirectory) await rm(tempDirectory, { recursive: true, force: true })
 })
 
+describe.skipIf(process.platform === "win32")("detached ACP socket permissions (#292)", () => {
+	it.each([0o002, 0o000, 0o077])("binds owner-only and restores umask %i", async (mask) => {
+		const previous = process.umask(mask)
+		try {
+			const listening = listenForDetachedAcp({ socketPath, cwd: tempDirectory })
+			// Inspect the initial bind, before the listening callback can change permissions.
+			const mode = statSync(socketPath).mode & 0o777
+			const restored = process.umask(previous)
+			server = await listening
+			expect(mode).toBe(0o600)
+			expect(restored).toBe(mask)
+			const client = await connectClient()
+			await expect(client.initialize()).resolves.toMatchObject({ result: { protocolVersion: PROTOCOL_VERSION } })
+		} finally {
+			process.umask(previous)
+		}
+	})
+
+	it("closes the listener if the filesystem did not honor the private mode", async () => {
+		const listening = listenForDetachedAcp({ socketPath, cwd: tempDirectory })
+		chmodSync(socketPath, 0o777)
+		await expect(listening).rejects.toThrow("mode 0600")
+		expect(existsSync(socketPath)).toBe(false)
+		expect(mocks.DiracAgent.instance?.shutdown).toHaveBeenCalledOnce()
+	})
+
+	it("leaves an occupied path untouched and restores the umask on bind failure", async () => {
+		await writeFile(socketPath, "occupied")
+		const mode = statSync(socketPath).mode
+		const previous = process.umask(0o002)
+		try {
+			await expect(listenForDetachedAcp({ socketPath, cwd: tempDirectory })).rejects.toMatchObject({ code: "EADDRINUSE" })
+			expect(process.umask(previous)).toBe(0o002)
+			expect(statSync(socketPath).mode).toBe(mode)
+		} finally {
+			process.umask(previous)
+		}
+	})
+})
+
 describe("detached ACP server", () => {
+	beforeEach(async () => {
+		server = await listenForDetachedAcp({ socketPath, cwd: tempDirectory })
+	})
+
 	it("replaces the active client without allowing the stale close to clobber the replacement", async () => {
 		const first = await connectClient()
 		await first.initialize()

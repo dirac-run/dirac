@@ -366,8 +366,11 @@ This is primarily used by clients that support ACP terminal
 authentication.
 .TP
 \f[B]\[en]listen\f[R] \f[I]socket\f[R]
-Run ACP detached on a Unix socket.
+Run ACP detached on a Unix socket with mode \f[V]0600\f[R].
 Implies \f[B]\[en]acp\f[R].
+Use a directory you own with mode \f[V]0700\f[R].
+A new connection replaces the active client and receives pending
+approval requests.
 .TP
 \f[B]\[en]kanban\f[R]
 Run \f[V]npx kanban --agent dirac\f[R].

@@ -173,6 +173,8 @@ dirac auth
 
 The next `dirac --acp` process reads that persisted configuration. When using a non-default home, pass the same `--config <path>` to both setup and ACP startup.
 
+For detached ACP, `dirac --listen <socket>` creates a Unix socket with mode `0600`. Use a directory you own with mode `0700`: another process running as your user can reconnect, replace the active client, and receive pending approval requests.
+
 ### Manual ACP configuration
 
 Install the CLI globally, then add an equivalent agent-server entry to the client's ACP configuration (the surrounding configuration shape is client-specific):
