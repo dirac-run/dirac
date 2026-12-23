@@ -131,6 +131,8 @@ Piped bytes are preserved and placed before an optional prompt. Image-only tasks
 
 Dirac can run as an external coding agent in ACP-compatible editors. The ACP Registry is the recommended installation path because the editor can install and update the agent package.
 
+In ACP, `/review` includes untracked files. For symbolic links, the editor and review model receive the link’s stored path, not the contents of the file it points to.
+
 ### Install from the ACP Registry
 
 - **JetBrains IDEs 2025.3 and later**: open **Settings → Tools → AI Assistant → Agents**, or select **Install From ACP Registry…** in the agent picker. Find Dirac and select **Install**.

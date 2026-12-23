@@ -260,6 +260,8 @@ Tool-selection options apply only to ordinary CLI tasks and are not persisted. T
 
 Install Dirac from the ACP Registry when the editor supports it. In JetBrains IDEs 2025.3 and later, open **Settings → Tools → AI Assistant → Agents** or use **Install From ACP Registry…** in the agent picker. In Zed, open **Agent Settings → External Agents** and use **Add Agent → Install from Registry**.
 
+In ACP, `/review` includes untracked files. For symbolic links, the editor and review model receive the link’s stored path, not the contents of the file it points to.
+
 When a selected provider is not configured, Dirac advertises the authentication methods supported by the client: local browser provider setup, optional ChatGPT OAuth, explicit environment variables, and terminal setup where available. ChatGPT is not required; API-key providers such as DeepSeek can be selected directly.
 
 For manual clients, install `dirac-cli` and configure an agent command equivalent to:

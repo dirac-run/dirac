@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { existsSync, readFileSync } from "node:fs"
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readlinkSync, realpathSync } from "node:fs"
 import path from "node:path"
 import type * as acp from "@agentclientprotocol/sdk"
 import * as Diff from "diff"
@@ -234,7 +234,7 @@ export async function collectReviewContextFromGit(command: ReviewCommand, cwd: s
 		case "review": {
 			const hasHead = hasGitRevision(cwd, "HEAD")
 			return buildReviewContext({
-				cwd,
+				cwd: realpathSync.native(cwd),
 				diffLabel: hasHead ? "HEAD vs working tree" : "empty tree vs working tree",
 				specs: collectWorktreeSpecs(cwd, hasHead),
 			})
@@ -402,6 +402,7 @@ function buildReviewContext(options: {
 	for (const spec of options.specs) {
 		const oldBuffer = readBufferForSpec(options.cwd, spec.oldRef, spec.oldPath)
 		const newBuffer = readBufferForSpec(options.cwd, spec.newRef, spec.currentPath)
+		if (!oldBuffer || !newBuffer) continue
 		if (looksBinary(oldBuffer) || looksBinary(newBuffer)) {
 			skippedBinaryFiles.push(spec.currentPath)
 			continue
@@ -430,17 +431,40 @@ function gitText(cwd: string, args: string[]): string {
 	})
 }
 
-function readBufferForSpec(cwd: string, ref: string | "WORKTREE" | null, filePath: string): Buffer {
+// Git can still list indexed children after a directory is replaced by a symlink.
+// Require a canonical path under the worktree, except for the link itself.
+function readWorktreeEntry(root: string, filePath: string): Buffer | undefined {
+	const file = path.resolve(root, filePath)
+	const relative = path.relative(root, file)
+	if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return undefined
+
+	const entry = lstatSync(file, { bigint: true, throwIfNoEntry: false })
+	if (!entry) return Buffer.alloc(0)
+	if (entry.isSymbolicLink()) {
+		const parent = path.dirname(file)
+		if (realpathSync.native(parent) !== parent) return undefined
+		return readlinkSync(file, { encoding: "buffer" })
+	}
+	if (!entry.isFile() || realpathSync.native(file) !== file) return undefined
+
+	// Pin the checked file and reject replacements between inspection and open.
+	const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+	try {
+		const opened = fstatSync(fd, { bigint: true })
+		if (opened.dev !== entry.dev || opened.ino !== entry.ino) return undefined
+		return readFileSync(fd)
+	} finally {
+		closeSync(fd)
+	}
+}
+
+function readBufferForSpec(cwd: string, ref: string | null, filePath: string): Buffer | undefined {
 	if (!ref) {
 		return Buffer.alloc(0)
 	}
 
 	if (ref === "WORKTREE") {
-		const absolutePath = path.join(cwd, filePath)
-		if (!existsSync(absolutePath)) {
-			return Buffer.alloc(0)
-		}
-		return readFileSync(absolutePath)
+		return readWorktreeEntry(cwd, filePath)
 	}
 
 	try {

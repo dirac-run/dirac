@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type * as acp from "@agentclientprotocol/sdk"
 import { DiracAgent } from "./DiracAgent.js"
-import { formatReviewFindings } from "./review.js"
+import { collectReviewContextFromGit, formatReviewFindings } from "./review.js"
 
 const mocks = vi.hoisted(() => {
 	let reviewModelText = '{"findings":[]}'
@@ -283,6 +283,52 @@ describe("Dirac ACP review commands", () => {
 			path: "new-file.ts",
 			oldText: "",
 			newText: "export const added = true\n",
+		})
+	})
+
+	describe.skipIf(process.platform === "win32")("/review symlinks (#293)", () => {
+		it.each(["untracked", "modified"])("diffs the %s link itself, not its target", async (state) => {
+			const repo = createGitRepo()
+			const outside = mkdtempSync(path.join(tmpdir(), "dirac-outside-"))
+			reposToCleanup.push(repo, outside)
+			const target = path.join(outside, "target.txt")
+			writeFileSync(target, "external marker\n")
+			const link = path.join(repo, "link.txt")
+			if (state === "modified") {
+				symlinkSync("old.txt", link)
+				git(repo, ["add", "link.txt"])
+				git(repo, ["commit", "-m", "initial link"])
+				unlinkSync(link)
+			}
+			symlinkSync(target, link)
+			symlinkSync("missing.txt", path.join(repo, "dangling"))
+			writeFileSync(path.join(repo, "control.txt"), "ordinary change\n")
+
+			const { files, diffText } = await collectReviewContextFromGit({ kind: "review" }, repo)
+			expect(diffText).not.toContain("external marker")
+			expect(diffText).toContain(`+${target}`)
+			expect(diffText).toContain("+ordinary change")
+			expect(files).toContainEqual({ path: "link.txt", oldText: state === "modified" ? "old.txt" : "", newText: target })
+			expect(files).toContainEqual({ path: "dangling", oldText: "", newText: "missing.txt" })
+		})
+
+		it("does not read indexed paths through a replaced parent before the first commit", async () => {
+			const repo = createGitRepo()
+			const outside = mkdtempSync(`${repo}-outside-`)
+			reposToCleanup.push(repo, outside)
+			const dir = path.join(repo, "nested")
+			mkdirSync(dir)
+			writeFileSync(path.join(dir, "file.txt"), "staged\n")
+			git(repo, ["add", "nested/file.txt"])
+			rmSync(dir, { recursive: true })
+			writeFileSync(path.join(outside, "file.txt"), "external marker\n")
+			symlinkSync(outside, dir)
+			// Only the cached child should be listed, not the untracked directory link.
+			writeFileSync(path.join(repo, ".git/info/exclude"), "/nested\n")
+
+			const { files, diffText } = await collectReviewContextFromGit({ kind: "review" }, repo)
+			expect(diffText).not.toContain("external marker")
+			expect(files).toEqual([])
 		})
 	})
 
