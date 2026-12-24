@@ -131,7 +131,9 @@ Piped bytes are preserved and placed before an optional prompt. Image-only tasks
 
 Dirac can run as an external coding agent in ACP-compatible editors. The ACP Registry is the recommended installation path because the editor can install and update the agent package.
 
-In ACP, `/review` includes untracked files. For symbolic links, the editor and review model receive the link’s stored path, not the contents of the file it points to.
+`/review`, `/review-branch`, and `/review-commit` send the diff to the provider and model selected for the ACP session’s current mode (Plan or Act).
+
+`/review` includes untracked files. For symbolic links, the editor and review model receive the link’s stored path, not the contents of the file it points to.
 
 ### Install from the ACP Registry
 

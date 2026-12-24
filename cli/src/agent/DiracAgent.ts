@@ -569,10 +569,22 @@ export class DiracAgent implements acp.Agent {
 		}
 	}
 
-	private activePromptInitializationOptions(sessionId: string) {
+	private requireActivePromptOverrides(sessionId: string) {
 		const activeOverrides = this.activePromptOverrides.get(sessionId)
 		if (!activeOverrides) throw new Error(`Active prompt runtime configuration not found: ${sessionId}`)
-		return this.pinnedContextInitializationOptions(sessionId, activeOverrides)
+		return activeOverrides
+	}
+
+	private activePromptInitializationOptions(sessionId: string) {
+		return this.pinnedContextInitializationOptions(sessionId, this.requireActivePromptOverrides(sessionId))
+	}
+
+	private reviewModelConfiguration(sessionId: string, controller: Controller) {
+		// A live task already has the session updates and its own captured provider credentials.
+		const runtime =
+			controller.task?.getWorkingConfiguration() ??
+			StateManager.get().captureEffectiveTaskConfiguration(this.requireActivePromptOverrides(sessionId))
+		return { apiConfiguration: runtime.apiConfiguration as ApiConfiguration, mode: runtime.settings.mode }
 	}
 
 	private async bindPromptTask(sessionId: string, task: NonNullable<Controller["task"]>): Promise<void> {
@@ -1856,7 +1868,7 @@ export class DiracAgent implements acp.Agent {
 				imageContent.length === 0 && fileResources.length === 0
 					? await handleAcpReviewCommand({
 						commandText: textContent,
-						controller,
+						getModelConfiguration: () => this.reviewModelConfiguration(params.sessionId, controller),
 						sessionId: params.sessionId,
 						cwd: session.cwd,
 						emitSessionUpdate: this.emitSessionUpdate.bind(this),

@@ -117,6 +117,8 @@ vi.mock("@/core/storage/StateManager", () => ({
 			}),
 			getSystemDefaultSettingsKey: vi.fn((key: string) => {
 				if (key === "mode") return "act"
+				if (key === "planActSeparateModelsSetting") return true
+				if (key === "actModeThinkingBudgetTokens" || key === "planModeThinkingBudgetTokens") return 1024
 				if (key === "actModeApiProvider" || key === "planModeApiProvider") return "anthropic"
 				return undefined
 			}),
@@ -125,6 +127,7 @@ vi.mock("@/core/storage/StateManager", () => ({
 				planModeThinkingBudgetTokens: 1024,
 			})),
 			captureEffectiveTaskConfiguration: vi.fn((overrides: Record<string, unknown>) => ({
+				settings: overrides,
 				apiConfiguration: {
 					actModeApiProvider: "anthropic",
 					planModeApiProvider: "anthropic",
@@ -259,6 +262,28 @@ describe("Dirac ACP review commands", () => {
 		expect(updates.toolCalls[0].locations).toEqual([{ path: "app.ts" }])
 		expect(updates.messages.join("\n")).toContain("app.ts:2 [high] Broken edge case")
 		expect(mocks.buildApiHandler).toHaveBeenCalled()
+	})
+
+	it("uses the session's Plan model for a first-turn review without starting a task (#294)", async () => {
+		const repoPath = createGitRepo()
+		reposToCleanup.push(repoPath)
+		writeFileSync(path.join(repoPath, "app.ts"), "export const count = 1\n")
+		const { agent, sessionId } = await createAgentForRepo(repoPath)
+		await agent.setSessionConfigOption({ sessionId, configId: "mode", value: "plan" })
+		await agent.setSessionConfigOption({ sessionId, configId: "model", value: "claude-sonnet-5-5" })
+
+		await agent.prompt({ sessionId, prompt: [{ type: "text", text: "/review" }] })
+
+		expect(mocks.MockController.instances[0].initTask).not.toHaveBeenCalled()
+		expect(mocks.buildApiHandler).toHaveBeenCalledWith(
+			expect.objectContaining({
+				planModeApiProvider: "anthropic",
+				planModeApiModelId: "claude-sonnet-5-5",
+				actModeThinkingBudgetTokens: 0,
+				planModeThinkingBudgetTokens: 0,
+			}),
+			"plan",
+		)
 	})
 
 	it("includes untracked files in /review", async () => {
@@ -442,6 +467,7 @@ describe("Dirac ACP review commands", () => {
 
 		expect(response).toEqual({ stopReason: "end_turn" })
 		expect(updates.toolCalls).toHaveLength(0)
+		expect(mocks.buildApiHandler).not.toHaveBeenCalled()
 		expect(updates.messages).toContain("No reviewable text changes found.")
 	})
 

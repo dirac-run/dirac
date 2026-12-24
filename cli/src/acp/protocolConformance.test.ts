@@ -1,4 +1,4 @@
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process"
+import { type ChildProcessWithoutNullStreams, execFileSync, spawn } from "node:child_process"
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
@@ -616,6 +616,118 @@ describe("ACP protocol conformance over raw stdio", () => {
 		} finally {
 			server.closeAllConnections()
 			await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
+		}
+	}, 30_000)
+
+	it("sends review diffs only to the provider and model selected for the session (#294)", async () => {
+		const configDir = await temporaryDirectory("dirac-acp-config-")
+		const cwd = await temporaryDirectory("dirac-acp-workspace-")
+		const git = (...args: string[]) =>
+			execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], { cwd })
+		git("init", "-q", "-b", "main")
+		const file = path.join(cwd, "demo.txt")
+		await writeFile(file, "baseline\n")
+		git("add", "demo.txt")
+		git("commit", "-qm", "base")
+
+		const defaultRequests: string[] = []
+		const defaultProvider = createServer(async (request, response) => {
+			if (request.method === "GET") {
+				response.end(JSON.stringify({ data: [{ id: "fixture-A", object: "model" }] }))
+				return
+			}
+			let body = ""
+			for await (const chunk of request) body += chunk
+			defaultRequests.push(JSON.parse(body).model)
+			const choices = [{ index: 0, delta: { content: '{"findings":[]}' }, finish_reason: "stop" }]
+			response.writeHead(200, { "content-type": "text/event-stream" })
+			response.end(`data: ${JSON.stringify({ id: "review", object: "chat.completion.chunk", choices })}\n\ndata: [DONE]\n\n`)
+		})
+		const requests: Array<{ model: string; messages: unknown[] }> = []
+		const selectedProvider = createServer(async (request, response) => {
+			if (request.url !== "/v1/messages") {
+				response.writeHead(404).end()
+				return
+			}
+			let body = ""
+			for await (const chunk of request) body += chunk
+			requests.push(JSON.parse(body))
+			const control = requests.length === 1
+			const block = control ? { type: "tool_use", id: "done", name: "respond", input: {} } : { type: "text", text: "" }
+			const delta = control
+				? { type: "input_json_delta", partial_json: JSON.stringify({ operation: "complete", text: "Done." }) }
+				: { type: "text_delta", text: '{"findings":[]}' }
+			const events = [
+				{ type: "message_start", message: { usage: { input_tokens: 1 } } },
+				{ type: "content_block_start", index: 0, content_block: block },
+				{ type: "content_block_delta", index: 0, delta },
+				{ type: "content_block_stop", index: 0 },
+				{ type: "message_delta", delta: { stop_reason: control ? "tool_use" : "end_turn" }, usage: { output_tokens: 1 } },
+				{ type: "message_stop" },
+			]
+			response.writeHead(200, { "content-type": "text/event-stream" })
+			response.end(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""))
+		})
+		const providers = [defaultProvider, selectedProvider]
+		try {
+			const [openAiBaseUrl, anthropicBaseUrl] = await Promise.all(providers.map(async (server) => {
+				await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+				return `http://127.0.0.1:${(server.address() as { port: number }).port}`
+			}))
+			const dataDir = path.join(configDir, "data")
+			await mkdir(dataDir)
+			await writeFile(path.join(dataDir, "globalState.json"), JSON.stringify({
+				mode: "act",
+				actModeApiProvider: "openai",
+				planModeApiProvider: "openai",
+				actModeOpenAiModelId: "fixture-A",
+				planModeOpenAiModelId: "fixture-A",
+				openAiBaseUrl: `${openAiBaseUrl}/v1`,
+				anthropicBaseUrl,
+				telemetrySetting: "disabled",
+				utilityModelUseCases: { condense: false, approval: false, earlyExit: false },
+			}))
+			await writeFile(path.join(dataDir, "secrets.json"), JSON.stringify({ openAiApiKey: "fixture", apiKey: "fixture" }))
+			const client = new RawAcpClient(configDir, cwd, ["--no-index"], {
+				PATH: process.env.PATH,
+				HOME: configDir,
+				USERPROFILE: configDir,
+				DIRAC_NO_AUTO_UPDATE: "1",
+			})
+			clients.push(client)
+			await client.initialize()
+			const session = await client.request("session/new", { cwd, mcpServers: [] })
+			expect(session.result?.configOptions).toContainEqual(expect.objectContaining({ id: "provider", currentValue: "openai" }))
+			const sessionId = session.result?.sessionId
+			const model = "claude-sonnet-5-5"
+			for (const [configId, value] of [["provider", "anthropic"], ["model", model]]) {
+				expect(await client.request("session/set_config_option", { sessionId, configId, value })).toHaveProperty("result")
+			}
+			const prompt = async (text: string) => {
+				const turn = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] })
+				expect(turn).toMatchObject({ result: { stopReason: "end_turn" } })
+			}
+			await prompt("Please reply done: control-294")
+			expect(requests).toMatchObject([{ model }])
+			expect(JSON.stringify(requests[0].messages)).toContain("control-294")
+
+			await writeFile(file, "baseline\nreview-only-294\n")
+			await prompt("/review")
+			git("checkout", "-qb", "feature")
+			git("commit", "-qam", "update")
+			await prompt("/review-branch main")
+			await prompt("/review-commit HEAD")
+			expect(defaultRequests).toEqual([])
+			expect(requests).toHaveLength(4)
+			for (const review of requests.slice(1)) {
+				expect(review.model).toBe(model)
+				expect(JSON.stringify(review.messages)).toContain("+review-only-294")
+			}
+		} finally {
+			await Promise.all(providers.map((server) => {
+				server.closeAllConnections()
+				return new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
+			}))
 		}
 	}, 30_000)
 

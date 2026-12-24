@@ -5,10 +5,10 @@ import path from "node:path"
 import type * as acp from "@agentclientprotocol/sdk"
 import * as Diff from "diff"
 import type { ApiConfiguration } from "@shared/api"
+import type { Mode } from "@shared/storage/types"
 import type { DiracStorageMessage } from "@/shared/messages/content"
 import { Logger } from "@/shared/services/Logger.js"
 import { buildApiHandler } from "@/core/api"
-import type { Controller } from "@/core/controller"
 
 const EMPTY_TREE_SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -68,9 +68,14 @@ export interface ReviewContext {
 	skippedBinaryFiles: string[]
 }
 
+interface ReviewModelConfiguration {
+	apiConfiguration: ApiConfiguration
+	mode: Mode
+}
+
 export interface ReviewCommandHandlerOptions {
 	commandText: string
-	controller: Controller
+	getModelConfiguration: () => ReviewModelConfiguration
 	sessionId: string
 	cwd: string
 	emitSessionUpdate: (sessionId: string, update: acp.SessionUpdate) => Promise<void>
@@ -83,7 +88,7 @@ interface ReviewModelInput {
 
 interface ReviewCommandHandlerDependencies {
 	collectReviewContext?: (command: ReviewCommand, cwd: string) => Promise<ReviewContext>
-	runReviewModel?: (controller: Controller, input: ReviewModelInput) => Promise<string>
+	runReviewModel?: typeof runReviewModelOnDiff
 }
 
 interface DiffFileSpec {
@@ -209,7 +214,7 @@ export async function handleAcpReviewCommand(
 		locations: context.files.map((file) => ({ path: file.path })),
 	})
 
-	const reviewResponse = await runReviewModel(options.controller, { command, context })
+	const reviewResponse = await runReviewModel(options.getModelConfiguration(), { command, context })
 	const findings = parseReviewFindings(reviewResponse)
 	let text = findings ? formatReviewFindings(findings) : reviewResponse.trim()
 
@@ -275,11 +280,11 @@ export async function collectReviewContextFromGit(command: ReviewCommand, cwd: s
 	}
 }
 
-export async function runReviewModelOnDiff(controller: Controller, input: ReviewModelInput): Promise<string> {
-	const apiConfiguration = controller.stateManager.getApiConfiguration()
-	const mode = controller.stateManager.getGlobalSettingsKey("mode")
-	const configWithoutThinking = disableThinking(apiConfiguration)
-	const apiHandler = buildApiHandler(configWithoutThinking, mode === "plan" ? "plan" : "act")
+export async function runReviewModelOnDiff(
+	{ apiConfiguration, mode }: ReviewModelConfiguration,
+	input: ReviewModelInput,
+): Promise<string> {
+	const apiHandler = buildApiHandler(disableThinking(apiConfiguration), mode)
 	const changedFiles = input.context.files.map((file) => file.path).join("\n")
 	const skippedBinaryFiles = input.context.skippedBinaryFiles.join("\n")
 	const commandLabel =
