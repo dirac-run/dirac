@@ -245,7 +245,7 @@ export async function recursivelyMakeDiracRequests(
 		const finalizeApiReqMsg = async (cancelReason?: DiracApiReqCancelReason, streamingFailedMessage?: string) => {
 			didFinalizeApiReqMsg = true
 			await usageChunkSideEffectsQueue
-			await metricsManager.updateApiReqMsgFromMetrics(cancelReason, streamingFailedMessage)
+			await metricsManager.updateApiReqMsgFromMetrics(cancelReason, streamingFailedMessage, false, !cancelReason && !streamingFailedMessage)
 
 			const metrics = metricsManager.getMetrics()
 			ctx.taskState.totalInputTokens += metrics.inputTokens

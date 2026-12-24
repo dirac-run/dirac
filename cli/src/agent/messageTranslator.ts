@@ -9,8 +9,9 @@
  */
 
 import type * as acp from "@agentclientprotocol/sdk"
+import { DiracError } from "@/services/error/DiracError"
 import { isSuccessfulTaskCompletionCard } from "@shared/cardIdentity"
-import type { DiracMessage } from "@shared/ExtensionMessage"
+import type { DiracApiReqInfo, DiracMessage } from "@shared/ExtensionMessage"
 import { CardStatus, DiracMessageType, isFinalStatus } from "@shared/ExtensionMessage"
 import { getSubagentUsage } from "@shared/subagentUsage"
 import { getTaskletUsage } from "@shared/taskletUsage"
@@ -142,8 +143,10 @@ export function translateMessage(
 		requiresPermission = cardResult.requiresPermission ?? false
 		permissionRequest = cardResult.permissionRequest
 		toolCallId = cardResult.toolCallId
-	} else if (message.content.type === DiracMessageType.API_STATUS || message.content.type === DiracMessageType.CHECKPOINT) {
-		// API status and checkpoint messages produce no ACP updates
+	} else if (message.content.type === DiracMessageType.API_STATUS) {
+		const apiResult = translateApiStatusMessage(message.id, message.content.status, options)
+		updates.push(...apiResult.updates)
+		toolCallId = apiResult.toolCallId
 	}
 
 	return {
@@ -151,6 +154,40 @@ export function translateMessage(
 		requiresPermission,
 		permissionRequest,
 		toolCallId,
+	}
+}
+
+/**
+ * Translate an API_STATUS message: a call while a retry or failure is current,
+ * completing a call already emitted once the request succeeds.
+ */
+function translateApiStatusMessage(
+	id: string | number,
+	status: DiracApiReqInfo,
+	options?: TranslateMessageOptions,
+): TranslatedMessage {
+	const retry = status.retryStatus
+	const text = status.streamingFailedMessage
+		? DiracError.parse(status.streamingFailedMessage)?.toDisplayMessage()
+		: retry && `Retry ${retry.attempt}/${retry.maxAttempts}${retry.delaySec ? ` in ${retry.delaySec}s` : ""}${retry.errorSnippet ? `: ${retry.errorSnippet}` : ""}`
+	const existing = options?.existingToolCallId
+	if (!text) {
+		if (!existing) return { updates: [] }
+		return status.requestCompleted
+			? { updates: [{ sessionUpdate: "tool_call_update", toolCallId: existing, status: "completed" }] }
+			: { updates: [], toolCallId: existing }
+	}
+	const toolCallId = existing ?? `api-status:${id}`
+	return {
+		toolCallId,
+		updates: [{
+			sessionUpdate: existing ? "tool_call_update" : "tool_call",
+			toolCallId,
+			title: "API Error",
+			status: status.streamingFailedMessage ? "failed" : "in_progress",
+			content: [{ type: "content", content: { type: "text", text } }],
+			rawOutput: { body: text },
+		}],
 	}
 }
 

@@ -50,7 +50,7 @@ export async function* attemptApiRequest(
 
 
 	const finalizeApiReqMsg = async (cancelReason?: DiracApiReqCancelReason, streamingFailedMessage?: string) => {
-		await metricsManager.updateApiReqMsgFromMetrics(cancelReason, streamingFailedMessage)
+		await metricsManager.updateApiReqMsgFromMetrics(cancelReason, streamingFailedMessage, false, !cancelReason && !streamingFailedMessage)
 		await ctx.messageStateHandler.updateDiracMessage(lastApiReqIndex, {})
 		ctx.taskState.endApiRequest()
 	}
