@@ -2,8 +2,8 @@
 class Dirac < Formula
   desc "Autonomous coding agent CLI - capable of creating/editing files, running commands, and more"
   homepage "https://dirac.run"
-  url "https://registry.npmjs.org/dirac-cli/-/dirac-cli-0.6.8.tgz" # GET from https://registry.npmjs.org/dirac-cli/latest tarball URL
-  sha256 "a0269933d40525d8946c4fa6c0e5eeccd855fccebc6ba6ec4e42b59416986f26"
+  url "https://registry.npmjs.org/dirac-cli/-/dirac-cli-0.6.9.tgz" # GET from https://registry.npmjs.org/dirac-cli/latest tarball URL
+  sha256 "e57b36fb121980f2c5bb07a99964c1f25e7ef88162fefa365e8bad0a165c52f7"
   license :cannot_represent
 
   depends_on "node@22"

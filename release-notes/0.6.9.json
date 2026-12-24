@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "version": "0.6.9",
+  "kind": "patch",
+  "announce": true,
+  "sourceTag": "v0.6.8",
+  "analyzedCommit": "e315c837cf3093209b62154bd83d84f1a1d375ba",
+  "headline": "Updates and improvements",
+  "highlights": [
+    {
+      "id": "fix-e315c837",
+      "title": "use session-selected models for review commands",
+      "category": "fix",
+      "evidence": [
+        "e315c837cf3093209b62154bd83d84f1a1d375ba"
+      ]
+    },
+    {
+      "id": "fix-c504ac64",
+      "title": "cover untracked files and symlink paths in reviews",
+      "category": "fix",
+      "evidence": [
+        "c504ac6463f6fd0cf4eec1f9840e522b3bccbe6f"
+      ]
+    },
+    {
+      "id": "fix-7b1cf69d",
+      "title": "verify detached ACP socket permission safeguards",
+      "category": "fix",
+      "evidence": [
+        "7b1cf69d16c00a07104e12b7268b00c83a93cf92"
+      ]
+    }
+  ]
+}
