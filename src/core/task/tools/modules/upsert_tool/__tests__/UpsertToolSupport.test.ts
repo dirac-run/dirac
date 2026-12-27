@@ -70,6 +70,33 @@ describe("upsert_tool support", () => {
 			await assert.rejects(fs.access(promotion.backupDir))
 		}
 	})
+
+	it("rejects symlinked tool-builds, tools, and final tool directories during staging and promotion", async () => {
+		const workspace = await createTemporaryDirectory()
+		const outside = await createTemporaryDirectory()
+		const sentinel = path.join(outside, "sentinel.txt")
+		await fs.writeFile(sentinel, "untouched", "utf8")
+
+		// Case 1: symlinked .dirac/tool-builds
+		await fs.mkdir(path.join(workspace, ".dirac", "tools"), { recursive: true })
+		await fs.symlink(outside, path.join(workspace, ".dirac", "tool-builds"))
+		await assert.rejects(
+			createToolStagingDirectory(path.join(workspace, ".dirac", "tools", "demo"), workspace),
+			/symlink/i,
+		)
+
+		// Case 2: symlinked .dirac/tools/<name> at promotion time
+		await fs.rm(path.join(workspace, ".dirac"), { recursive: true, force: true })
+		const finalDir = path.join(workspace, ".dirac", "tools", "demo")
+		const stagingDir = await createToolStagingDirectory(finalDir, workspace)
+		await fs.writeFile(path.join(stagingDir, "tool.ts"), "payload", "utf8")
+		await fs.mkdir(path.dirname(finalDir), { recursive: true })
+		await fs.symlink(outside, finalDir)
+		await assert.rejects(promoteStagedTool(stagingDir, finalDir, workspace), /symlink/i)
+
+		assert.strictEqual(await fs.readFile(sentinel, "utf8"), "untouched")
+		assert.deepEqual(await fs.readdir(outside), ["sentinel.txt"])
+	})
 })
 
 async function createTemporaryDirectory(): Promise<string> {

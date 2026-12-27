@@ -21,6 +21,7 @@ import {
 } from "./constants"
 import { buildToolSource, writeTestHarness } from "./scaffold-generator"
 import {
+	assertSafeToolPath,
 	commitToolPromotion,
 	createToolStagingDirectory,
 	discardStagedTool,
@@ -46,6 +47,7 @@ interface PreparedTool {
 	description: string
 	parameters: NonNullable<DiracToolSpec["parameters"]>
 	finalDir: string
+	containmentRoot: string
 	stagingDir: string
 }
 
@@ -220,9 +222,9 @@ async function prepareTool(
 	let stagingDir: string | undefined
 
 	try {
-		const finalDir = await resolveToolDirectory(name, scope, env)
+		const { finalDir, containmentRoot } = await resolveToolDirectory(name, scope, env)
 		await updateProgress(`[${name}] Resolved directory`, finalDir)
-		stagingDir = await createToolStagingDirectory(finalDir)
+		stagingDir = await createToolStagingDirectory(finalDir, containmentRoot)
 
 		const manifest = buildManifest(name, scope, description, parameters)
 		await fs.writeFile(path.join(stagingDir, "dirac-tool.json"), JSON.stringify(manifest, null, 2), "utf8")
@@ -231,7 +233,7 @@ async function prepareTool(
 		await writeTestHarness(stagingDir)
 		await updateProgress(`[${name}] Prepared staging directory`, stagingDir)
 
-		return { name, scope, description, parameters, finalDir, stagingDir }
+		return { name, scope, description, parameters, finalDir, containmentRoot, stagingDir }
 	} catch (error) {
 		if (stagingDir) {
 			try {
@@ -246,18 +248,26 @@ async function prepareTool(
 	}
 }
 
-async function resolveToolDirectory(name: string, scope: ToolScope, env: IToolEnvironment): Promise<string> {
+async function resolveToolDirectory(
+	name: string,
+	scope: ToolScope,
+	env: IToolEnvironment,
+): Promise<{ finalDir: string; containmentRoot: string }> {
 	let dir: string
+	let containmentRoot: string
 	if (scope === "task") {
 		if (!env.config.taskId) {
 			throw new Error("no taskId for task-scoped tool")
 		}
 		dir = await resolveTaskToolDir(name, env.config.storageAddress ?? env.config.taskId)
-	} else {
+		containmentRoot = path.dirname(path.dirname(path.resolve(dir)))
+	} else if (scope === "global") {
 		const home = diracHomeDir()
-		dir = scope === "global"
-			? path.join(home, "tools", name)
-			: path.join(env.config.cwd, ".dirac", "tools", name)
+		dir = path.join(home, "tools", name)
+		containmentRoot = home
+	} else {
+		dir = path.join(env.config.cwd, ".dirac", "tools", name)
+		containmentRoot = env.config.cwd
 	}
 
 	// Validate the resolved path structure: must be <base>/tools/<name>
@@ -266,7 +276,8 @@ async function resolveToolDirectory(name: string, scope: ToolScope, env: IToolEn
 	if (path.basename(parentDir) !== "tools" || path.basename(resolved) !== name) {
 		throw new Error(`Resolved tool directory '${resolved}' does not follow expected <base>/tools/<name> structure`)
 	}
-	return dir
+	await assertSafeToolPath(dir, containmentRoot)
+	return { finalDir: dir, containmentRoot }
 }
 
 async function promoteAndActivateTool(
@@ -280,7 +291,7 @@ async function promoteAndActivateTool(
 
 	try {
 		await updateProgress(`[${prepared.name}] Promoting`, prepared.finalDir)
-		promotion = await promoteStagedTool(prepared.stagingDir, prepared.finalDir)
+		promotion = await promoteStagedTool(prepared.stagingDir, prepared.finalDir, prepared.containmentRoot)
 
 		const loadResult = await UserToolLoader.loadWithDiagnostics(prepared.finalDir, prepared.scope)
 		if (loadResult.error || !loadResult.tool) {

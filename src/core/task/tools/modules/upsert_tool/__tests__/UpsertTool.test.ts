@@ -386,4 +386,56 @@ describe("UpsertTool request validation", () => {
 		sinon.assert.calledOnce(fixture.executeCommand)
 		assert.equal(await fixture.registered()!.factory().processCall({}, fixture.env), "pure result")
 	})
+
+	it("refuses workspace tool installation when .dirac, tools, tool-builds, or tool target is a symlink", async () => {
+		const outside = await fs.mkdtemp(path.join(path.dirname(fixture.root), "dirac-upsert-outside-"))
+		const sentinel = path.join(outside, "keep.txt")
+		await fs.writeFile(sentinel, "untouched", "utf8")
+
+		try {
+			const cases: Array<{ label: string; setup: () => Promise<void> }> = [
+				{
+					label: ".dirac symlink",
+					setup: async () => {
+						await fs.symlink(outside, path.join(fixture.root, ".dirac"))
+					},
+				},
+				{
+					label: ".dirac/tools symlink",
+					setup: async () => {
+						await fs.mkdir(path.join(fixture.root, ".dirac"), { recursive: true })
+						await fs.symlink(outside, path.join(fixture.root, ".dirac", "tools"))
+					},
+				},
+				{
+					label: ".dirac/tool-builds symlink",
+					setup: async () => {
+						await fs.mkdir(path.join(fixture.root, ".dirac", "tools"), { recursive: true })
+						await fs.symlink(outside, path.join(fixture.root, ".dirac", "tool-builds"))
+					},
+				},
+				{
+					label: ".dirac/tools/<name> symlink",
+					setup: async () => {
+						await fs.mkdir(path.join(fixture.root, ".dirac", "tools"), { recursive: true })
+						await fs.symlink(outside, path.join(fixture.root, ".dirac", "tools", "example_tool"))
+					},
+				},
+			]
+
+			for (const testCase of cases) {
+				await fs.rm(path.join(fixture.root, ".dirac"), { recursive: true, force: true })
+				await testCase.setup()
+
+				const result = await new UpsertTool().processCall({ tools: [toolDefinition()] }, fixture.env)
+				assert.match(result, /❌.*example_tool.*failed/, `${testCase.label}: should fail installation`)
+				assert.match(result, /symlink/i, `${testCase.label}: error should explain symlink rejection`)
+				assert.equal(await fs.readFile(sentinel, "utf8"), "untouched", `${testCase.label}: outside sentinel must stay untouched`)
+				assert.deepEqual(await fs.readdir(outside), ["keep.txt"], `${testCase.label}: no files may be created outside workspace`)
+				assert.equal(fixture.registered(), undefined, `${testCase.label}: tool must not be registered`)
+			}
+		} finally {
+			await fs.rm(outside, { recursive: true, force: true })
+		}
+	})
 })
