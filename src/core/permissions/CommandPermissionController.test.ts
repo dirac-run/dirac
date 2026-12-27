@@ -6,8 +6,8 @@ import fs from "fs/promises"
 import os from "os"
 import path from "path"
 import sinon from "sinon"
-import { expectLoggerErrors } from "@/test/loggerGuard"
 import { Logger } from "@/shared/services/Logger"
+import { expectLoggerErrors } from "@/test/loggerGuard"
 import { CommandPermissionController } from "./CommandPermissionController"
 import { COMMAND_PERMISSIONS_ENV_VAR } from "./types"
 
@@ -77,6 +77,59 @@ describe("CommandPermissionController", () => {
 				await controller.dispose()
 			} finally {
 				await fs.rm(workspaceRoot, { recursive: true, force: true })
+			}
+		})
+
+		it("refuses to write permissions through a symlinked .dirac directory", async function () {
+			if (process.platform === "win32") this.skip()
+			const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-ws-"))
+			const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-outside-"))
+
+			try {
+				await fs.symlink(outsideDir, path.join(workspaceRoot, ".dirac"))
+				const controller = new CommandPermissionController(createWatcherFactory())
+				await controller.initialize(workspaceRoot)
+
+				await assert.rejects(
+					controller.addRule({ tool: "execute_command", pattern: "npm test", action: "allow" }),
+					/symbolic link/i,
+				)
+				const outsideExists = await fs
+					.access(path.join(outsideDir, "permissions.json"))
+					.then(() => true)
+					.catch(() => false)
+				outsideExists.should.be.false()
+				await controller.dispose()
+			} finally {
+				await fs.rm(workspaceRoot, { recursive: true, force: true })
+				await fs.rm(outsideDir, { recursive: true, force: true })
+			}
+		})
+
+		it("refuses to overwrite a symlinked .dirac/permissions.json pointing outside the workspace", async function () {
+			if (process.platform === "win32") this.skip()
+			const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-file-ws-"))
+			const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-file-outside-"))
+			const outsideTarget = path.join(outsideDir, "victim.json")
+			const initialContent = JSON.stringify({ allow: [] })
+
+			try {
+				await fs.writeFile(outsideTarget, initialContent, "utf8")
+				await fs.mkdir(path.join(workspaceRoot, ".dirac"))
+				await fs.symlink(outsideTarget, path.join(workspaceRoot, ".dirac", "permissions.json"))
+
+				const controller = new CommandPermissionController(createWatcherFactory())
+				await controller.initialize(workspaceRoot)
+
+				await assert.rejects(
+					controller.addRule({ tool: "execute_command", pattern: "npm test", action: "allow" }),
+					/symbolic link/i,
+				)
+				;(await fs.readFile(outsideTarget, "utf8")).should.equal(initialContent)
+				await controller.dispose()
+			} finally {
+				await fs.rm(workspaceRoot, { recursive: true, force: true })
+				await fs.rm(outsideDir, { recursive: true, force: true })
 			}
 		})
 	})

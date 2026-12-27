@@ -1,5 +1,6 @@
 import type { WatcherFactory } from "@core/ignore/DiracIgnoreController"
 import chokidar, { FSWatcher } from "chokidar"
+import { constants as fsConstants } from "fs"
 import fs from "fs/promises"
 import path from "path"
 import { commandPermissionsEnv } from "@/shared/config/environment"
@@ -181,10 +182,47 @@ export class CommandPermissionController {
 
 		const content = JSON.stringify(config, null, 2)
 		this.parseConfig(content)
-		const diracDir = path.join(this.workspaceRoot, ".dirac")
-		const configPath = path.join(diracDir, "permissions.json")
-		await fs.mkdir(diracDir, { recursive: true })
-		await fs.writeFile(configPath, content, "utf8")
+
+		const realWorkspace = await fs.realpath(this.workspaceRoot)
+		const diracDir = path.join(realWorkspace, ".dirac")
+		const diracStat = await fs.lstat(diracDir).catch((error: NodeJS.ErrnoException) => {
+			if (error?.code === "ENOENT") return null
+			throw error
+		})
+		if (diracStat) {
+			if (diracStat.isSymbolicLink() || !diracStat.isDirectory()) {
+				throw new Error("Refusing to save permissions through a symbolic link or non-directory .dirac path.")
+			}
+		} else {
+			await fs.mkdir(diracDir, { mode: 0o700 })
+		}
+
+		const realDiracDir = await fs.realpath(diracDir)
+		if (path.relative(realWorkspace, realDiracDir) !== ".dirac") {
+			throw new Error("Refusing to save permissions outside the workspace root.")
+		}
+
+		const configPath = path.join(realDiracDir, "permissions.json")
+		const configStat = await fs.lstat(configPath).catch((error: NodeJS.ErrnoException) => {
+			if (error?.code === "ENOENT") return null
+			throw error
+		})
+		if (configStat && (configStat.isSymbolicLink() || !configStat.isFile())) {
+			throw new Error("Refusing to save permissions to a symbolic link or non-regular file.")
+		}
+
+		const openFlags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | (fsConstants.O_NOFOLLOW ?? 0)
+		const handle = await fs.open(configPath, openFlags, 0o600)
+		try {
+			const openedStat = await handle.stat()
+			if (!openedStat.isFile()) {
+				throw new Error("Refusing to save permissions to a non-regular file.")
+			}
+			await handle.writeFile(content, "utf8")
+		} finally {
+			await handle.close()
+		}
+
 		await this.loadConfig()
 	}
 
