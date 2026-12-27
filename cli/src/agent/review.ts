@@ -3,12 +3,12 @@ import { randomUUID } from "node:crypto"
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readlinkSync, realpathSync } from "node:fs"
 import path from "node:path"
 import type * as acp from "@agentclientprotocol/sdk"
-import * as Diff from "diff"
 import type { ApiConfiguration } from "@shared/api"
 import type { Mode } from "@shared/storage/types"
+import * as Diff from "diff"
+import { buildApiHandler } from "@/core/api"
 import type { DiracStorageMessage } from "@/shared/messages/content"
 import { Logger } from "@/shared/services/Logger.js"
-import { buildApiHandler } from "@/core/api"
 
 const EMPTY_TREE_SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -245,13 +245,14 @@ export async function collectReviewContextFromGit(command: ReviewCommand, cwd: s
 			})
 		}
 		case "review-branch": {
-			const mergeBase = gitText(cwd, ["merge-base", command.target!, "HEAD"]).trim()
+			const branch = resolveCommitTarget(cwd, command.target!, "branch")
+			const mergeBase = gitText(cwd, ["merge-base", branch, "HEAD"]).trim()
 			return buildReviewContext({
 				cwd,
 				diffLabel: `${command.target}...HEAD (merge-base ${mergeBase})`,
-				diffText: gitText(cwd, ["diff", "--find-renames", `${mergeBase}...HEAD`]),
+				diffText: gitText(cwd, ["diff", "--find-renames", `${mergeBase}...HEAD`, "--"]),
 				specs: parseNameStatus(
-					gitText(cwd, ["diff", "--name-status", "-z", "--find-renames", `${mergeBase}...HEAD`]),
+					gitText(cwd, ["diff", "--name-status", "-z", "--find-renames", `${mergeBase}...HEAD`, "--"]),
 				).map((entry) => ({
 					currentPath: entry.currentPath,
 					oldPath: entry.previousPath ?? entry.currentPath,
@@ -262,19 +263,20 @@ export async function collectReviewContextFromGit(command: ReviewCommand, cwd: s
 		}
 		case "review-commit": {
 			const commit = command.target!
-			const parentRef = resolveCommitParent(cwd, commit)
+			const resolvedCommit = resolveCommitTarget(cwd, commit, "commit")
+			const parentRef = resolveCommitParent(cwd, resolvedCommit)
 			return buildReviewContext({
 				cwd,
 				diffLabel: `commit ${commit}`,
-				diffText: gitText(cwd, ["show", "--format=fuller", "--stat", "--patch", commit]),
-				specs: parseNameStatus(gitText(cwd, ["diff-tree", "--root", "--name-status", "-r", "-z", commit])).map(
-					(entry) => ({
-						currentPath: entry.currentPath,
-						oldPath: entry.previousPath ?? entry.currentPath,
-						oldRef: entry.status === "A" ? null : parentRef,
-						newRef: entry.status === "D" ? null : commit,
-					}),
-				),
+				diffText: gitText(cwd, ["show", "--format=fuller", "--stat", "--patch", resolvedCommit, "--"]),
+				specs: parseNameStatus(
+					gitText(cwd, ["diff-tree", "--no-commit-id", "--root", "--name-status", "-r", "-z", resolvedCommit, "--"]),
+				).map((entry) => ({
+					currentPath: entry.currentPath,
+					oldPath: entry.previousPath ?? entry.currentPath,
+					oldRef: entry.status === "A" ? null : parentRef,
+					newRef: entry.status === "D" ? null : resolvedCommit,
+				})),
 			})
 		}
 	}
@@ -526,9 +528,16 @@ function collectWorktreeSpecs(cwd: string, hasHead: boolean): DiffFileSpec[] {
 	return specs
 }
 
+function resolveCommitTarget(cwd: string, target: string, kind: "branch" | "commit"): string {
+	if (!target || target.startsWith("-")) {
+		throw new Error(`Invalid review ${kind} target: "${target}"`)
+	}
+	return gitText(cwd, ["rev-parse", "--verify", "--end-of-options", `${target}^{commit}`]).trim()
+}
+
 function resolveCommitParent(cwd: string, commit: string): string {
 	try {
-		return gitText(cwd, ["rev-parse", `${commit}^`]).trim()
+		return gitText(cwd, ["rev-parse", "--verify", "--end-of-options", `${commit}^`]).trim()
 	} catch {
 		return EMPTY_TREE_SHA
 	}
