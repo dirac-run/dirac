@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AcpSessionStatus, type AcpSessionState } from "./public-types.js";
 import { TaskMessageBridge } from "./taskMessageBridge.js";
 import { ResponseOperation, responseCardInput } from "@shared/responseTool";
+import { MessageStateHandler } from "@core/task/message-state";
+import { TaskState } from "@core/task/TaskState";
 
 function questionCard(overrides: Record<string, unknown> = {}): DiracMessage {
 	return {
@@ -857,6 +859,70 @@ describe("TaskMessageBridge form elicitation", () => {
 		expect(resolvePrompt).toHaveBeenCalledWith({ stopReason: "end_turn" });
 		expect(promptResolved.value).toBe(true);
 		cleanupFunctions.forEach((cleanup) => cleanup());
+	});
+
+	function subscribeToApiStatus() {
+		vi.useFakeTimers();
+		// This fixture has no task directory, so it does not persist messages to disk.
+		const handler = new MessageStateHandler({ taskId: "test", ulid: "test", taskState: new TaskState(), updateTaskHistory: async (item) => [item] });
+		const message = apiStatusMessage();
+		handler.setDiracMessages([message]);
+		const cleanup: Array<() => void> = [];
+		bridge.subscribeToTaskMessages({ task: { messageStateHandler: handler } } as any, "session-1", sessionState(), vi.fn(), vi.fn(), { value: false }, cleanup);
+		return { handler, message, cleanup: () => { cleanup.forEach((fn) => fn()); vi.clearAllTimers(); vi.useRealTimers(); } };
+	}
+
+	it("preserves a failure while message handling is queued", async () => {
+		const { handler, message, cleanup } = subscribeToApiStatus();
+		let release!: () => void;
+		const blocker = new Promise<void>((resolve) => { release = resolve; });
+		(bridge as any).messageWork = blocker;
+		try {
+			await handler.patchApiStatusById(message.id, { streamingFailedMessage: JSON.stringify({ message: "OpenRouter API key is required" }) });
+			await handler.patchApiStatusById(message.id, {}, ["streamingFailedMessage"]);
+			release();
+			await (bridge as any).messageWork;
+			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
+				sessionUpdate: "tool_call", toolCallId: "api-status:api-status-1",
+			}));
+		} finally {
+			cleanup();
+		}
+	});
+
+	it("completes the retry call when the request succeeds", async () => {
+		const { handler, message, cleanup } = subscribeToApiStatus();
+		try {
+			await handler.patchApiStatusById(message.id, { retryStatus: { attempt: 1, maxAttempts: 3, delaySec: 2, errorSnippet: "rate limited" } });
+			await (bridge as any).messageWork;
+			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
+				sessionUpdate: "tool_call", toolCallId: "api-status:api-status-1",
+			}));
+			await handler.patchApiStatusById(message.id, {}, ["retryStatus"]);
+			await (bridge as any).messageWork;
+			await handler.patchApiStatusById(message.id, { requestCompleted: true });
+			await (bridge as any).messageWork;
+			expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({
+				sessionUpdate: "tool_call_update", toolCallId: "api-status:api-status-1", status: "completed",
+			}));
+			emitSessionUpdate.mockClear();
+			await handler.patchApiStatusById(message.id, { stopReason: "max_tokens" });
+			await (bridge as any).messageWork;
+			expect(emitSessionUpdate).not.toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call_update" }));
+		} finally {
+			cleanup();
+		}
+	});
+
+	it("keeps status calls distinct when timestamps collide", async () => {
+		const state = sessionState();
+		const first = { id: "api-req-1", ts: 1, content: { type: DiracMessageType.API_STATUS, status: { streamingFailedMessage: JSON.stringify({ message: "first failure" }) } } } as DiracMessage;
+		const second = { id: "api-req-2", ts: first.ts, content: { type: DiracMessageType.API_STATUS, status: { retryStatus: { attempt: 1, maxAttempts: 3, delaySec: 2, errorSnippet: "rate limited" } } } } as DiracMessage;
+		for (const message of [first, second]) {
+			await (bridge as any).processMessageWithDelta("session-1", state, message);
+		}
+		expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call", toolCallId: "api-status:api-req-1", rawOutput: { body: "first failure" } }));
+		expect(emitSessionUpdate).toHaveBeenCalledWith("session-1", expect.objectContaining({ sessionUpdate: "tool_call", toolCallId: "api-status:api-req-2", rawOutput: { body: "Retry 1/3 in 2s: rate limited" } }));
 	});
 
 });

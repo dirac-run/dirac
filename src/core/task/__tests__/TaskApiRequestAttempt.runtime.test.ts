@@ -1,7 +1,10 @@
 import { strict as assert } from "node:assert"
 import { TranscriptIntegrityError } from "@core/api/TranscriptPrefix"
 import * as modelPresets from "@core/models/modelProviderPresets"
-import { TaskStatus } from "@shared/ExtensionMessage"
+import { DiracMessageType, TaskStatus } from "@shared/ExtensionMessage"
+import { DiracAskResponse } from "@shared/WebviewMessage"
+import { getApiRequestRetryDelay } from "@core/api/ApiRequestRetryPolicy"
+import { MessageStateHandler } from "../message-state"
 import { describe, it } from "mocha"
 import sinon from "sinon"
 import { StreamingMetricsManager } from "../StreamingMetricsManager"
@@ -32,6 +35,64 @@ function emptyStream() {
 }
 
 describe("TaskApiRequestAttempt request runtime", () => {
+
+	for (const cancel of [true, false]) {
+		it(cancel ? "does not complete a request cancelled during backoff" : "completes only after a retried stream ends", async () => {
+			const sandbox = sinon.createSandbox()
+			const clock = sandbox.useFakeTimers()
+			try {
+				sandbox.stub(requestBuilder, "buildApiRequestParams").resolves({ systemPrompt: "system", toolSnapshot: { nativeTools: [] }, contextManagementMetadata: { truncatedConversationHistory: [] }, providerInfo: { providerId: "anthropic", model: { id: "controlled", info: {} }, mode: "act" } } as any)
+				sandbox.stub(steering, "appendQueuedSteeringToNextApiRequest").resolves()
+				const handler = new MessageStateHandler({ taskId: "t", ulid: "t", taskState: new TaskState(), updateTaskHistory: async (item) => [item] })
+				handler.saveDiracMessagesAndUpdateHistory = async () => {}
+				;(handler as any).flushPendingWrites = async () => {}
+				handler.setDiracMessages([{ id: "req-1", ts: 1, content: { type: DiracMessageType.API_STATUS, status: {} } }])
+				const status = () => (handler.getDiracMessages()[0].content as any).status
+				let release!: () => void
+				const gate = new Promise<void>((resolve) => { release = resolve })
+				let attempts = 0
+				const api = {
+					getModel: () => ({ id: "controlled", info: { contextWindow: 1000 } }),
+					shouldEstimateCost: () => false,
+					async *createMessage() {
+						if (++attempts === 1) throw new Error("HTTP 500")
+						yield { type: "usage", inputTokens: 10, outputTokens: 1 }
+						await gate
+						yield { type: "text", text: "done" }
+					},
+				}
+				const taskState = new TaskState()
+				const ctx = {
+					taskState, messageStateHandler: handler, requestRuntime: { api }, api, executionProfile: "tasklet", postStateToWebview: async () => {},
+					apiConversationManager: { prepareProviderConversationDispatch: async () => ({ messages: [], options: {} }) },
+					taskMessenger: { upsertText: async () => {}, createCard: async () => ({ update: async () => {}, finalize: async () => {}, waitForInteraction: async () => ({ response: DiracAskResponse.APPROVE }) }) },
+					abortTask: async () => { taskState.abort = true },
+				} as any
+				const manager = new StreamingMetricsManager(handler, 0, api as any)
+				const consumed = (async () => { for await (const chunk of attemptApiRequest(ctx, -1, 0, false, manager)) if (chunk.type === "usage") await manager.updateApiReqMsgFromMetrics() })()
+				const outcome = consumed.then(() => "done", (error: Error) => error.message)
+				const delay = getApiRequestRetryDelay(1)
+				await clock.tickAsync(delay / 2)
+				assert.notEqual(status().requestCompleted, true)
+				if (cancel) {
+					taskState.abort = true
+					await clock.tickAsync(delay)
+					assert.equal(await outcome, "Task instance aborted")
+					assert.notEqual(status().requestCompleted, true)
+				} else {
+					await clock.tickAsync(delay)
+					assert.equal(attempts, 2)
+					assert.notEqual(status().requestCompleted, true)
+					release()
+					assert.equal(await outcome, "done")
+					assert.equal(status().requestCompleted, true)
+				}
+			} finally {
+				sandbox.restore()
+			}
+		})
+	}
+
 	for (const firstChunk of [
 		{ type: "text", text: "Partial response" },
 		{ type: "tool_calls", tool_call: { function: { id: "tool1", name: "write_to_file", arguments: "{}" } } },

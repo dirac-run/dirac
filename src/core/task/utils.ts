@@ -34,6 +34,7 @@ type UpdateApiReqMsgParams = {
 	contextUsagePercentage?: number
 	/** Move the current attempt into lifetime-only totals and clear live metrics atomically. */
 	archiveForRetry?: boolean
+	requestCompleted?: boolean
 }
 
 export const calculateCost = (params: {
@@ -115,6 +116,8 @@ export const updateApiReqMsg = async (params: UpdateApiReqMsgParams) => {
 	}
 	if (params.cancelReason === undefined) deletions.push("cancelReason")
 	else patch.cancelReason = params.cancelReason
+	if (params.requestCompleted) patch.requestCompleted = true
+	else deletions.push("requestCompleted")
 	if (params.streamingFailedMessage === undefined) deletions.push("streamingFailedMessage")
 	else patch.streamingFailedMessage = params.streamingFailedMessage
 	if (params.contextWindow !== undefined) patch.contextWindow = params.contextWindow
