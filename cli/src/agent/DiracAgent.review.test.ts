@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type * as acp from "@agentclientprotocol/sdk"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DiracAgent } from "./DiracAgent.js"
 import { collectReviewContextFromGit, formatReviewFindings } from "./review.js"
 
@@ -63,7 +63,7 @@ const mocks = vi.hoisted(() => {
 			EXTENSION_DIR: "/tmp/dirac-test",
 			DATA_DIR: "/tmp/dirac-test-data",
 		})),
-		initCoreServices: vi.fn(async () => { }),
+		initCoreServices: vi.fn(async () => {}),
 		hostProviderInitialize: vi.fn(),
 		setRuntimeHooksDir: vi.fn(),
 	}
@@ -109,7 +109,7 @@ vi.mock("@/hosts/host-provider.js", () => ({
 
 vi.mock("@/core/storage/StateManager", () => ({
 	StateManager: {
-		initialize: vi.fn(async () => { }),
+		initialize: vi.fn(async () => {}),
 		get: vi.fn(() => ({
 			getGlobalSettingsKey: vi.fn((key: string) => {
 				if (key === "mode") return "act"
@@ -139,7 +139,7 @@ vi.mock("@/core/storage/StateManager", () => ({
 			setGlobalState: vi.fn(),
 			getSecretKey: vi.fn(() => undefined),
 			setSessionOverride: vi.fn(),
-			flushPendingState: vi.fn(async () => { }),
+			flushPendingState: vi.fn(async () => {}),
 		})),
 	},
 }))
@@ -168,9 +168,9 @@ function commitFile(repoPath: string, relativePath: string, content: string, mes
 
 async function createAgentForRepo(repoPath: string): Promise<{ agent: DiracAgent; sessionId: string }> {
 	const agent = new DiracAgent({ cwd: repoPath })
-		; (agent as any).getSessionModelState = vi.fn(async () => [])
-		; (agent as any).getSessionConfigOptions = vi.fn(async () => [])
-		; (agent as any).getSessionModeState = vi.fn(() => [])
+	;(agent as any).getSessionModelState = vi.fn(async () => [])
+	;(agent as any).getSessionConfigOptions = vi.fn(async () => [])
+	;(agent as any).getSessionModeState = vi.fn(() => [])
 
 	await agent.initialize({ clientCapabilities: {} } as any)
 
@@ -354,6 +354,49 @@ describe("Dirac ACP review commands", () => {
 			const { files, diffText } = await collectReviewContextFromGit({ kind: "review" }, repo)
 			expect(diffText).not.toContain("external marker")
 			expect(files).toEqual([])
+		})
+	})
+
+	describe("git option injection hardening", () => {
+		it("rejects flag-like /review-commit targets such as --output without writing files", async () => {
+			const repo = createGitRepo()
+			const outside = mkdtempSync(path.join(tmpdir(), "dirac-review-opt-"))
+			reposToCleanup.push(repo, outside)
+			commitFile(repo, "app.ts", "export const v = 1\n", "initial")
+
+			const outputFile = path.join(outside, "pwned.txt")
+			await expect(
+				collectReviewContextFromGit({ kind: "review-commit", target: `--output=${outputFile}` }, repo),
+			).rejects.toThrow(/Invalid review commit target/)
+
+			const { existsSync } = await import("node:fs")
+			expect(existsSync(outputFile)).toBe(false)
+		})
+
+		it("rejects flag-like /review-branch targets", async () => {
+			const repo = createGitRepo()
+			reposToCleanup.push(repo)
+			commitFile(repo, "app.ts", "export const v = 1\n", "initial")
+
+			await expect(collectReviewContextFromGit({ kind: "review-branch", target: "--all" }, repo)).rejects.toThrow(
+				/Invalid review branch target/,
+			)
+		})
+
+		it("resolves valid commit targets and collects their diff", async () => {
+			const repo = createGitRepo()
+			reposToCleanup.push(repo)
+			commitFile(repo, "app.ts", "export const v = 1\n", "initial")
+			commitFile(repo, "app.ts", "export const v = 2\n", "update")
+
+			const context = await collectReviewContextFromGit({ kind: "review-commit", target: "HEAD" }, repo)
+			expect(context.diffLabel).toBe("commit HEAD")
+			expect(context.files).toHaveLength(1)
+			expect(context.files[0]).toMatchObject({
+				path: "app.ts",
+				oldText: "export const v = 1\n",
+				newText: "export const v = 2\n",
+			})
 		})
 	})
 
