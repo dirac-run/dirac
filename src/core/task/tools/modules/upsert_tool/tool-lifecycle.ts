@@ -76,7 +76,8 @@ export async function createToolStagingDirectory(finalDir: string, containmentRo
 	return fs.mkdtemp(path.join(buildsDir, `${path.basename(finalDir)}-`))
 }
 
-export async function discardStagedTool(stagingDir: string): Promise<void> {
+export async function discardStagedTool(stagingDir: string, containmentRoot: string): Promise<void> {
+	await assertSafeToolPath(stagingDir, containmentRoot)
 	await fs.rm(stagingDir, { recursive: true, force: true })
 }
 

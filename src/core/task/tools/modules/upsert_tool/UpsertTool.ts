@@ -1,24 +1,18 @@
 import { CardStatus } from "@shared/ExtensionMessage"
+import { getRootTaskId } from "@shared/taskletId"
 import * as fs from "fs/promises"
 import * as path from "path"
 import { diracHomeDir } from "@/shared/config/environment"
 import { getErrorMessage } from "@/shared/errors"
 import { Logger } from "@/shared/services/Logger"
 import { DiracToolSpec } from "@/shared/tools"
-import { getRootTaskId } from "@shared/taskletId"
 import { UserToolLoader } from "../../discovery/UserToolLoader"
 import { IDiracTool } from "../../interfaces/IDiracTool"
 import { IToolEnvironment } from "../../interfaces/IToolEnvironment"
-import { ToolRegistry } from "../../registry/ToolRegistry"
 import { withTaskToolTransaction } from "../../registry/TaskToolTransactions"
+import { ToolRegistry } from "../../registry/ToolRegistry"
 import { parseSmokeArguments, validateImplementationBody, validateStagedTool } from "./builder-validation"
-import {
-	buildManifest,
-	resolveTaskToolDir,
-	SMOKE_ARGS_FILE,
-	ToolScope,
-	upsert_tool_spec,
-} from "./constants"
+import { buildManifest, resolveTaskToolDir, SMOKE_ARGS_FILE, ToolScope, upsert_tool_spec } from "./constants"
 import { buildToolSource, writeTestHarness } from "./scaffold-generator"
 import {
 	assertSafeToolPath,
@@ -192,7 +186,9 @@ async function buildAndActivateTools(
 			await updateProgress(`[${tool.name}] Validating`, "compilation and smoke test")
 			const validation = await validateStagedTool(env, tool.stagingDir, tool.scope)
 			if (validation.error) {
-				results.push(`❌ Tool '${tool.name}' failed validation: ${validation.error} Repair implementation or smoke_args and call upsert_tool again.`)
+				results.push(
+					`❌ Tool '${tool.name}' failed validation: ${validation.error} Repair implementation or smoke_args and call upsert_tool again.`,
+				)
 				hasFailure = true
 				continue
 			}
@@ -206,7 +202,7 @@ async function buildAndActivateTools(
 
 			results.push(tool)
 		} finally {
-			await discardStagedTool(tool.stagingDir)
+			await discardStagedTool(tool.stagingDir, tool.containmentRoot)
 		}
 	}
 
@@ -220,24 +216,31 @@ async function prepareTool(
 ): Promise<PreparedTool | string> {
 	const { name, scope, description, parameters, implementation, smoke_args } = definition
 	let stagingDir: string | undefined
+	let containmentRoot: string | undefined
 
 	try {
-		const { finalDir, containmentRoot } = await resolveToolDirectory(name, scope, env)
+		const resolved = await resolveToolDirectory(name, scope, env)
+		const finalDir = resolved.finalDir
+		containmentRoot = resolved.containmentRoot
 		await updateProgress(`[${name}] Resolved directory`, finalDir)
 		stagingDir = await createToolStagingDirectory(finalDir, containmentRoot)
 
 		const manifest = buildManifest(name, scope, description, parameters)
 		await fs.writeFile(path.join(stagingDir, "dirac-tool.json"), JSON.stringify(manifest, null, 2), "utf8")
-		await fs.writeFile(path.join(stagingDir, "tool.ts"), buildToolSource(name, description, parameters, implementation), "utf8")
+		await fs.writeFile(
+			path.join(stagingDir, "tool.ts"),
+			buildToolSource(name, description, parameters, implementation),
+			"utf8",
+		)
 		await fs.writeFile(path.join(stagingDir, SMOKE_ARGS_FILE), smoke_args, "utf8")
 		await writeTestHarness(stagingDir)
 		await updateProgress(`[${name}] Prepared staging directory`, stagingDir)
 
 		return { name, scope, description, parameters, finalDir, containmentRoot, stagingDir }
 	} catch (error) {
-		if (stagingDir) {
+		if (stagingDir && containmentRoot) {
 			try {
-				await discardStagedTool(stagingDir)
+				await discardStagedTool(stagingDir, containmentRoot)
 			} catch (cleanupError) {
 				throw new AggregateError([error, cleanupError], `Tool '${name}' preparation and staging cleanup both failed`)
 			}
@@ -298,9 +301,10 @@ async function promoteAndActivateTool(
 			throw new Error(`promoted tool failed to load: ${loadResult.error ?? "loader returned no tool"}`)
 		}
 
-		const loadedTool = prepared.scope === "task"
-			? { ...loadResult.tool, ownerTaskId: getRootTaskId(env.config.storageAddress ?? env.config.taskId) }
-			: loadResult.tool
+		const loadedTool =
+			prepared.scope === "task"
+				? { ...loadResult.tool, ownerTaskId: getRootTaskId(env.config.storageAddress ?? env.config.taskId) }
+				: loadResult.tool
 		const workspaceRoot = env.config.workspaceManager?.getPrimaryRoot()?.path ?? env.config.cwd
 		await updateProgress(`[${prepared.name}] Registering`, "promotion and loading passed")
 		const replacement = await ToolRegistry.withExclusiveAccess((registry) =>
@@ -385,7 +389,6 @@ async function rollbackActivatedTools(
 	if (errors.length > 0) throw new AggregateError(errors, "Failed to roll back activated tools")
 }
 
-
 function validateToolDefinitions(tools: unknown): string | undefined {
 	if (!Array.isArray(tools) || tools.length === 0) {
 		return "❌ Missing required parameter: tools (must be a non-empty array of tool definitions)."
@@ -410,8 +413,10 @@ function validateToolDefinitions(tools: unknown): string | undefined {
 				seenNames.set(tool.name, index)
 			}
 		}
-		if (!["global", "workspace", "task"].includes(tool.scope)) errors.push(`${prefix}: scope must be 'global', 'workspace', or 'task'`)
-		if (typeof tool.description !== "string" || !tool.description.trim()) errors.push(`${prefix}: description must be a non-empty string`)
+		if (!["global", "workspace", "task"].includes(tool.scope))
+			errors.push(`${prefix}: scope must be 'global', 'workspace', or 'task'`)
+		if (typeof tool.description !== "string" || !tool.description.trim())
+			errors.push(`${prefix}: description must be a non-empty string`)
 		if (typeof tool.implementation !== "string" || !tool.implementation.trim()) {
 			errors.push(`${prefix}: implementation must be a non-empty async processCall function body`)
 		} else {
@@ -446,13 +451,13 @@ function validateToolDefinitions(tools: unknown): string | undefined {
 			} else {
 				parameterNames.add(parameter.name)
 			}
-			if (!["string", "boolean", "integer", "array", "object"].includes(parameter.type)) errors.push(`${parameterPrefix}: type must be string, boolean, integer, array, or object`)
+			if (!["string", "boolean", "integer", "array", "object"].includes(parameter.type))
+				errors.push(`${parameterPrefix}: type must be string, boolean, integer, array, or object`)
 			if (typeof parameter.required !== "boolean") errors.push(`${parameterPrefix}: required must be a boolean`)
-			if (typeof parameter.instruction !== "string" || !parameter.instruction.trim()) errors.push(`${parameterPrefix}: instruction must be a non-empty string`)
+			if (typeof parameter.instruction !== "string" || !parameter.instruction.trim())
+				errors.push(`${parameterPrefix}: instruction must be a non-empty string`)
 		}
 	}
 
-	return errors.length > 0
-		? `❌ Validation errors:\n${errors.map((error) => `  - ${error}`).join("\n")}`
-		: undefined
+	return errors.length > 0 ? `❌ Validation errors:\n${errors.map((error) => `  - ${error}`).join("\n")}` : undefined
 }
