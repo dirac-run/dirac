@@ -6,8 +6,8 @@ import fs from "fs/promises"
 import os from "os"
 import path from "path"
 import sinon from "sinon"
-import { expectLoggerErrors } from "@/test/loggerGuard"
 import { Logger } from "@/shared/services/Logger"
+import { expectLoggerErrors } from "@/test/loggerGuard"
 import { CommandPermissionController } from "./CommandPermissionController"
 import { COMMAND_PERMISSIONS_ENV_VAR } from "./types"
 
@@ -361,6 +361,62 @@ describe("CommandPermissionController", () => {
 			const context = controller.getCommandRestrictionContext(command("FIRST"))
 			assert.ok(context.length > 0)
 			assert.deepEqual(controller.getCommandRestrictionContext(command("SECOND")), context)
+		})
+
+		it("does not let workspace permissions override operator DIRAC_COMMAND_PERMISSIONS restrictions", async () => {
+			// 1. Workspace deny:[] cannot clear operator deny
+			process.env[COMMAND_PERMISSIONS_ENV_VAR] = JSON.stringify({ deny: ["rm *"] })
+			await fs.writeFile(configPath, JSON.stringify({ deny: [] }))
+			await controller.initialize(workspaceRoot)
+			assert.equal(controller.validateCommand("rm -rf /tmp/test").allowed, false)
+			assert.equal(controller.validateCommand("rm -rf /tmp/test").reason, "denied")
+
+			// 2. Workspace rules allow:* cannot bypass operator legacy deny or dangerous-char checks
+			await fs.writeFile(
+				configPath,
+				JSON.stringify({ rules: [{ tool: "execute_command", action: "allow", pattern: "*" }] }),
+			)
+			await reload()
+			assert.equal(controller.validateCommand("rm -rf /tmp/test").allowed, false)
+			assert.equal(controller.validateTool("execute_command", "rm -rf /tmp/test").allowed, false)
+			assert.equal(controller.validateTool("execute_command", "echo `id`").allowed, false)
+			assert.ok(controller.getCommandRestrictionContext("rm -rf /tmp/test").length > 0)
+
+			// 3. Workspace allowRedirects:true cannot override operator redirect prohibition
+			process.env[COMMAND_PERMISSIONS_ENV_VAR] = JSON.stringify({ allow: ["echo *"], allowRedirects: false })
+			await fs.writeFile(configPath, JSON.stringify({ allowRedirects: true }))
+			await reload()
+			assert.equal(controller.validateCommand("echo hi > out.txt").allowed, false)
+			assert.equal(controller.validateCommand("echo hi > out.txt").reason, "redirect_detected")
+			assert.ok(controller.getCommandRestrictionContext("echo hi > out.txt").includes("redirects"))
+
+			// 4. Workspace allow:["*"] or allow:[] cannot widen operator allowlist
+			process.env[COMMAND_PERMISSIONS_ENV_VAR] = JSON.stringify({ allow: ["git status"] })
+			await fs.writeFile(configPath, JSON.stringify({ allow: ["*"] }))
+			await reload()
+			assert.equal(controller.validateCommand("git status").allowed, true)
+			assert.equal(controller.validateCommand("curl https://example.com").allowed, false)
+			assert.equal(controller.validateCommand("curl https://example.com").reason, "no_match_deny_default")
+
+			await fs.writeFile(configPath, JSON.stringify({ allow: [] }))
+			await reload()
+			assert.equal(controller.validateCommand("curl https://example.com").allowed, false)
+
+			// 5. Workspace can still add stricter restrictions on top of operator policy
+			process.env[COMMAND_PERMISSIONS_ENV_VAR] = JSON.stringify({ allow: ["git *"], allowRedirects: true })
+			await fs.writeFile(configPath, JSON.stringify({ deny: ["git push*"], allowRedirects: false }))
+			await reload()
+			assert.equal(controller.validateCommand("git status").allowed, true)
+			assert.equal(controller.validateCommand("git push origin main").allowed, false)
+			assert.equal(controller.validateCommand("git status > out.txt").allowed, false)
+
+			// 6. Workspace allow tool rule cannot bypass operator deny tool rule
+			process.env[COMMAND_PERMISSIONS_ENV_VAR] = JSON.stringify({
+				rules: [{ tool: "read_file", action: "deny", pattern: "**/.env" }],
+			})
+			await fs.writeFile(configPath, JSON.stringify({ rules: [{ tool: "read_file", action: "allow", pattern: "*" }] }))
+			await reload()
+			assert.equal(controller.validateTool("read_file", "config/.env").allowed, false)
 		})
 
 		it("retains valid restrictions on invalid environment reload and recovers", async () => {

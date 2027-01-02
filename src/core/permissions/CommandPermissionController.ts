@@ -31,6 +31,8 @@ export class CommandPermissionController {
 	private readonly watcherCloser = new ChokidarWatcherCloser()
 	private disposed = false
 	private config: CommandPermissionConfig | null = null
+	private envConfig: CommandPermissionConfig | null = null
+	private fileConfig: CommandPermissionConfig | null = null
 	private configRevision = 0
 	private configLoadGeneration = 0
 	private configError: Error | null = null
@@ -46,7 +48,8 @@ export class CommandPermissionController {
 
 	constructor(private watcherFactory: WatcherFactory = chokidar.watch) {
 		try {
-			this.config = this.parseConfigFromEnv()
+			this.envConfig = this.parseConfigFromEnv()
+			this.config = this.envConfig
 		} catch (error) {
 			this.configError = new Error(`Invalid ${COMMAND_PERMISSIONS_ENV_VAR} configuration`, { cause: error })
 			Logger.error(this.configError.message, error)
@@ -108,11 +111,9 @@ export class CommandPermissionController {
 			const envConfig = this.parseConfigFromEnv()
 			const fileConfig = await this.loadConfigFromFile()
 			if (generation !== this.configLoadGeneration) return
-			this.config = {
-				...envConfig,
-				...fileConfig,
-				rules: [...(envConfig?.rules || []), ...(fileConfig?.rules || [])],
-			}
+			this.envConfig = envConfig
+			this.fileConfig = fileConfig
+			this.config = this.mergeConfigSnapshot(envConfig, fileConfig)
 			this.hasValidConfig = true
 			this.configError = null
 		} catch (error) {
@@ -188,9 +189,45 @@ export class CommandPermissionController {
 		await this.loadConfig()
 	}
 
+	private isSingleConfigEmpty(config: CommandPermissionConfig | null): boolean {
+		if (!config) return true
+		return !(config.rules?.length || config.allow?.length || config.deny?.length)
+	}
+
+	private activeConfigs(): CommandPermissionConfig[] {
+		const configs: CommandPermissionConfig[] = []
+		if (this.envConfig && !this.isSingleConfigEmpty(this.envConfig)) configs.push(this.envConfig)
+		if (this.fileConfig && !this.isSingleConfigEmpty(this.fileConfig)) configs.push(this.fileConfig)
+		return configs
+	}
+
+	private effectiveAllowRedirects(): boolean {
+		if (this.envConfig?.allowRedirects === false || this.fileConfig?.allowRedirects === false) {
+			return false
+		}
+		if (this.envConfig && !this.isSingleConfigEmpty(this.envConfig)) {
+			return this.envConfig.allowRedirects === true
+		}
+		return this.fileConfig?.allowRedirects === true
+	}
+
+	private mergeConfigSnapshot(
+		envConfig: CommandPermissionConfig | null,
+		fileConfig: CommandPermissionConfig | null,
+	): CommandPermissionConfig {
+		const deny = [...(envConfig?.deny || []), ...(fileConfig?.deny || [])]
+		const rules = [...(envConfig?.rules || []), ...(fileConfig?.rules || [])]
+		return {
+			...envConfig,
+			...fileConfig,
+			...(deny.length > 0 ? { deny } : { deny: undefined }),
+			allowRedirects: this.effectiveAllowRedirects(),
+			rules,
+		}
+	}
+
 	private isConfigEmpty(): boolean {
-		if (!this.config) return true
-		return !(this.config.rules?.length || this.config.allow?.length || this.config.deny?.length)
+		return this.activeConfigs().length === 0
 	}
 
 	/** Parse the DIRAC_COMMAND_PERMISSIONS environment variable without discarding invalid restrictions. */
@@ -243,31 +280,37 @@ export class CommandPermissionController {
 	/** Applicable restriction tokens, independent of unrelated settings, rule order, and command identity. */
 	getCommandRestrictionContext(command: string): readonly string[] {
 		this.assertConfigurationValid()
-		if (this.isConfigEmpty()) return []
+		const configs = this.activeConfigs()
+		if (configs.length === 0) return []
 
 		const restrictions = new Set<string>()
-		const rules = this.config?.rules || []
-		for (const rule of rules) {
-			if (rule.action === "deny" && this.ruleEvaluator.matchesRule(rule, "execute_command", command)) {
-				restrictions.add(JSON.stringify(["rule", rule.tool, rule.pattern ?? null]))
-			}
-		}
-		const explicitlyAllowed = rules.some(
-			(rule) => rule.action === "allow" && this.ruleEvaluator.matchesRule(rule, "execute_command", command),
-		)
-		if (!explicitlyAllowed) {
-			const dangerousChar = this.dangerousCharDetector.detect(command)
-			if (dangerousChar) restrictions.add(JSON.stringify(["shell_operator", dangerousChar.operator]))
-		}
 		const parsed = this.commandParser.parseCommandSegments(command)
-		if (!parsed) restrictions.add("parse_error")
-		else this.collectParsedCommandRestrictions(parsed, restrictions)
+		for (const config of configs) {
+			const rules = config.rules || []
+			for (const rule of rules) {
+				if (rule.action === "deny" && this.ruleEvaluator.matchesRule(rule, "execute_command", command)) {
+					restrictions.add(JSON.stringify(["rule", rule.tool, rule.pattern ?? null]))
+				}
+			}
+			const explicitlyAllowed = rules.some(
+				(rule) => rule.action === "allow" && this.ruleEvaluator.matchesRule(rule, "execute_command", command),
+			)
+			if (!explicitlyAllowed) {
+				const dangerousChar = this.dangerousCharDetector.detect(command)
+				if (dangerousChar) restrictions.add(JSON.stringify(["shell_operator", dangerousChar.operator]))
+			}
+			if (!parsed) restrictions.add("parse_error")
+			else this.collectParsedCommandRestrictions(parsed, config, restrictions)
+		}
 		return [...restrictions].sort()
 	}
 
-	private collectParsedCommandRestrictions(parsed: ParsedCommand, restrictions: Set<string>): void {
-		const config = this.config!
-		if (parsed.hasRedirects && !config.allowRedirects) restrictions.add("redirects")
+	private collectParsedCommandRestrictions(
+		parsed: ParsedCommand,
+		config: CommandPermissionConfig,
+		restrictions: Set<string>,
+	): void {
+		if (parsed.hasRedirects && !this.effectiveAllowRedirects()) restrictions.add("redirects")
 		for (const segment of parsed.segments) {
 			const matchingRules = (config.rules || []).filter(
 				(rule) => rule.pattern && this.ruleEvaluator.matchesRule(rule, "execute_command", segment),
@@ -283,27 +326,42 @@ export class CommandPermissionController {
 				restrictions.add("allowlist")
 			}
 		}
-		for (const subshell of parsed.subshells) this.collectParsedCommandRestrictions(subshell, restrictions)
+		for (const subshell of parsed.subshells) this.collectParsedCommandRestrictions(subshell, config, restrictions)
 	}
 
 	validateTool(tool: string, pattern?: string): PermissionValidationResult {
 		if (this.configError && !this.hasValidConfig) return { allowed: false, reason: "denied" }
-		if (this.isConfigEmpty()) {
+		const configs = this.activeConfigs()
+		if (configs.length === 0) {
 			return { allowed: true, reason: "no_config" }
 		}
 
+		let lastAllowed: PermissionValidationResult = { allowed: true, reason: "no_config" }
+		for (const config of configs) {
+			const result = this.validateToolForConfig(tool, pattern, config)
+			if (!result.allowed) return result
+			if (result.reason === "allowed") lastAllowed = result
+		}
+		return lastAllowed
+	}
+
+	private validateToolForConfig(
+		tool: string,
+		pattern: string | undefined,
+		config: CommandPermissionConfig,
+	): PermissionValidationResult {
 		// Check general rules first (deny takes precedence, then allow)
-		if (this.config?.rules) {
-			const denyResult = this.matchToolRule(tool, pattern, "deny")
+		if (config.rules) {
+			const denyResult = this.matchToolRule(tool, pattern, "deny", config)
 			if (denyResult) return denyResult
 
-			const allowResult = this.matchToolRule(tool, pattern, "allow")
+			const allowResult = this.matchToolRule(tool, pattern, "allow", config)
 			if (allowResult) return allowResult
 		}
 
 		// Fallback to legacy command validation if it's execute_command
 		if (tool === "execute_command" && pattern) {
-			return this.validateCommand(pattern)
+			return this.validateCommandForConfig(pattern, config, false)
 		}
 
 		return { allowed: true, reason: "no_config" }
@@ -314,10 +372,11 @@ export class CommandPermissionController {
 		tool: string,
 		pattern: string | undefined,
 		action: "allow" | "deny",
+		config: CommandPermissionConfig,
 	): PermissionValidationResult | null {
-		if (!this.config?.rules) return null
+		if (!config.rules) return null
 
-		for (const rule of this.config.rules) {
+		for (const rule of config.rules) {
 			if (rule.action !== action || !this.ruleEvaluator.matchesRule(rule, tool, pattern)) continue
 
 			if (action === "deny") {
@@ -326,8 +385,8 @@ export class CommandPermissionController {
 
 			// Allow rule matched - for execute_command, still run full validation (dangerous chars, redirects)
 			if (tool === "execute_command" && pattern) {
-				// Explicit allow means we bypass dangerous char checks (user trusted this pattern)
-				const validationResult = this.validateCommand(pattern, true)
+				// Explicit allow means we bypass dangerous char checks within this policy layer
+				const validationResult = this.validateCommandForConfig(pattern, config, true)
 				if (validationResult.allowed) {
 					return { ...validationResult, matchedPattern: rule.pattern }
 				}
@@ -347,10 +406,23 @@ export class CommandPermissionController {
 	validateCommand(command: string, allowDangerous = false): PermissionValidationResult {
 		if (this.configError && !this.hasValidConfig) return { allowed: false, reason: "denied" }
 		// No config = allow everything (backward compatibility)
-		if (this.isConfigEmpty()) {
+		const configs = this.activeConfigs()
+		if (configs.length === 0) {
 			return { allowed: true, reason: "no_config" }
 		}
 
+		for (const config of configs) {
+			const result = this.validateCommandForConfig(command, config, allowDangerous)
+			if (!result.allowed) return result
+		}
+		return { allowed: true, reason: "allowed" }
+	}
+
+	private validateCommandForConfig(
+		command: string,
+		config: CommandPermissionConfig,
+		allowDangerous = false,
+	): PermissionValidationResult {
 		// Check for dangerous characters first (backticks in double quotes, newlines outside quotes)
 		if (!allowDangerous) {
 			const dangerousChar = this.dangerousCharDetector.detect(command)
@@ -366,20 +438,20 @@ export class CommandPermissionController {
 			return { allowed: false, reason: "shell_operator_detected", detectedOperator: "parse_error" }
 		}
 
-		return this.validateParsedCommand(parseResult)
+		return this.validateParsedCommand(parseResult, config)
 	}
 
 	/** Recursively validate a parsed command structure. */
-	private validateParsedCommand(parsed: ParsedCommand): PermissionValidationResult {
+	private validateParsedCommand(parsed: ParsedCommand, config: CommandPermissionConfig): PermissionValidationResult {
 		// Check if redirects are allowed
-		if (parsed.hasRedirects && !this.config?.allowRedirects) {
+		if (parsed.hasRedirects && !this.effectiveAllowRedirects()) {
 			return { allowed: false, reason: "redirect_detected" }
 		}
 
 		// Validate each command segment
 		const isMultiSegment = parsed.segments.length > 1 || parsed.subshells.length > 0
 		for (const segment of parsed.segments) {
-			const result = this.ruleEvaluator.validateSingleCommand(segment, this.config!)
+			const result = this.ruleEvaluator.validateSingleCommand(segment, config)
 			if (!result.allowed) {
 				return isMultiSegment ? this.toSegmentResult(result, segment) : result
 			}
@@ -387,7 +459,7 @@ export class CommandPermissionController {
 
 		// Recursively validate subshell contents
 		for (const subshell of parsed.subshells) {
-			const result = this.validateParsedCommand(subshell)
+			const result = this.validateParsedCommand(subshell, config)
 			if (!result.allowed) return result
 		}
 
