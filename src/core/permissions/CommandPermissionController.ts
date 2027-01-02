@@ -1,5 +1,6 @@
 import type { WatcherFactory } from "@core/ignore/DiracIgnoreController"
 import chokidar, { FSWatcher } from "chokidar"
+import crypto from "crypto"
 import { constants as fsConstants } from "fs"
 import fs from "fs/promises"
 import path from "path"
@@ -185,42 +186,85 @@ export class CommandPermissionController {
 
 		const realWorkspace = await fs.realpath(this.workspaceRoot)
 		const diracDir = path.join(realWorkspace, ".dirac")
-		const diracStat = await fs.lstat(diracDir).catch((error: NodeJS.ErrnoException) => {
-			if (error?.code === "ENOENT") return null
-			throw error
-		})
-		if (diracStat) {
+
+		const validateDiracDir = async (
+			createIfMissing: boolean,
+			expectedIdentity?: { dev: number; ino: number },
+		): Promise<{ realDiracDir: string; dev: number; ino: number }> => {
+			let diracStat = await fs.lstat(diracDir).catch((error: NodeJS.ErrnoException) => {
+				if (error?.code === "ENOENT") return null
+				throw error
+			})
+			if (!diracStat) {
+				if (!createIfMissing) {
+					throw new Error("Refusing to save permissions: .dirac directory disappeared during save.")
+				}
+				await fs.mkdir(diracDir, { mode: 0o700 })
+				diracStat = await fs.lstat(diracDir)
+			}
 			if (diracStat.isSymbolicLink() || !diracStat.isDirectory()) {
 				throw new Error("Refusing to save permissions through a symbolic link or non-directory .dirac path.")
 			}
-		} else {
-			await fs.mkdir(diracDir, { mode: 0o700 })
+			if (expectedIdentity && (diracStat.dev !== expectedIdentity.dev || diracStat.ino !== expectedIdentity.ino)) {
+				throw new Error("Refusing to save permissions: .dirac directory changed during save.")
+			}
+			const realDiracDir = await fs.realpath(diracDir)
+			if (path.relative(realWorkspace, realDiracDir) !== ".dirac") {
+				throw new Error("Refusing to save permissions outside the workspace root.")
+			}
+			return { realDiracDir, dev: diracStat.dev, ino: diracStat.ino }
 		}
 
-		const realDiracDir = await fs.realpath(diracDir)
-		if (path.relative(realWorkspace, realDiracDir) !== ".dirac") {
-			throw new Error("Refusing to save permissions outside the workspace root.")
+		const validatedDir = await validateDiracDir(true)
+		const configPath = path.join(validatedDir.realDiracDir, "permissions.json")
+		const assertConfigPathSafe = async (): Promise<void> => {
+			const configStat = await fs.lstat(configPath).catch((error: NodeJS.ErrnoException) => {
+				if (error?.code === "ENOENT") return null
+				throw error
+			})
+			if (configStat && (configStat.isSymbolicLink() || !configStat.isFile())) {
+				throw new Error("Refusing to save permissions to a symbolic link or non-regular file.")
+			}
 		}
+		await assertConfigPathSafe()
 
-		const configPath = path.join(realDiracDir, "permissions.json")
-		const configStat = await fs.lstat(configPath).catch((error: NodeJS.ErrnoException) => {
-			if (error?.code === "ENOENT") return null
-			throw error
-		})
-		if (configStat && (configStat.isSymbolicLink() || !configStat.isFile())) {
-			throw new Error("Refusing to save permissions to a symbolic link or non-regular file.")
-		}
-
-		const openFlags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | (fsConstants.O_NOFOLLOW ?? 0)
-		const handle = await fs.open(configPath, openFlags, 0o600)
+		const tmpPath = path.join(validatedDir.realDiracDir, `.permissions.${process.pid}.${crypto.randomUUID()}.tmp`)
+		const openFlags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0)
+		const handle = await fs.open(tmpPath, openFlags, 0o600)
+		let tmpCreated = true
 		try {
 			const openedStat = await handle.stat()
-			if (!openedStat.isFile()) {
-				throw new Error("Refusing to save permissions to a non-regular file.")
+			if (!openedStat.isFile() || openedStat.nlink !== 1) {
+				throw new Error("Refusing to save permissions to a non-regular or hard-linked file.")
+			}
+			await validateDiracDir(false, validatedDir)
+			const realTmpPath = await fs.realpath(tmpPath)
+			if (path.dirname(realTmpPath) !== validatedDir.realDiracDir) {
+				throw new Error("Refusing to save permissions outside the validated .dirac directory.")
 			}
 			await handle.writeFile(content, "utf8")
+		} catch (error) {
+			await handle.close().catch(() => {})
+			if (tmpCreated) {
+				await fs.unlink(tmpPath).catch(() => {})
+				tmpCreated = false
+			}
+			throw error
+		}
+		await handle.close()
+
+		try {
+			await validateDiracDir(false, validatedDir)
+			await assertConfigPathSafe()
+			await fs.rename(tmpPath, configPath)
+			tmpCreated = false
 		} finally {
-			await handle.close()
+			if (tmpCreated) {
+				const safeTmp = await fs.realpath(tmpPath).catch(() => null)
+				if (safeTmp && path.dirname(safeTmp) === validatedDir.realDiracDir) {
+					await fs.unlink(tmpPath).catch(() => {})
+				}
+			}
 		}
 
 		await this.loadConfig()
