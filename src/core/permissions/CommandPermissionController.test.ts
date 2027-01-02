@@ -6,8 +6,8 @@ import fs from "fs/promises"
 import os from "os"
 import path from "path"
 import sinon from "sinon"
-import { expectLoggerErrors } from "@/test/loggerGuard"
 import { Logger } from "@/shared/services/Logger"
+import { expectLoggerErrors } from "@/test/loggerGuard"
 import { CommandPermissionController } from "./CommandPermissionController"
 import { COMMAND_PERMISSIONS_ENV_VAR } from "./types"
 
@@ -77,6 +77,127 @@ describe("CommandPermissionController", () => {
 				await controller.dispose()
 			} finally {
 				await fs.rm(workspaceRoot, { recursive: true, force: true })
+			}
+		})
+
+		it("refuses to write permissions through a symlinked .dirac directory", async function () {
+			if (process.platform === "win32") this.skip()
+			const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-ws-"))
+			const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-outside-"))
+
+			try {
+				await fs.symlink(outsideDir, path.join(workspaceRoot, ".dirac"))
+				const controller = new CommandPermissionController(createWatcherFactory())
+				await controller.initialize(workspaceRoot)
+
+				await assert.rejects(
+					controller.addRule({ tool: "execute_command", pattern: "npm test", action: "allow" }),
+					/symbolic link/i,
+				)
+				const outsideExists = await fs
+					.access(path.join(outsideDir, "permissions.json"))
+					.then(() => true)
+					.catch(() => false)
+				outsideExists.should.be.false()
+				await controller.dispose()
+			} finally {
+				await fs.rm(workspaceRoot, { recursive: true, force: true })
+				await fs.rm(outsideDir, { recursive: true, force: true })
+			}
+		})
+
+		it("refuses to overwrite a symlinked .dirac/permissions.json pointing outside the workspace", async function () {
+			if (process.platform === "win32") this.skip()
+			const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-file-ws-"))
+			const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-file-outside-"))
+			const outsideTarget = path.join(outsideDir, "victim.json")
+			const initialContent = JSON.stringify({ allow: [] })
+
+			try {
+				await fs.writeFile(outsideTarget, initialContent, "utf8")
+				await fs.mkdir(path.join(workspaceRoot, ".dirac"))
+				await fs.symlink(outsideTarget, path.join(workspaceRoot, ".dirac", "permissions.json"))
+
+				const controller = new CommandPermissionController(createWatcherFactory())
+				await controller.initialize(workspaceRoot)
+
+				await assert.rejects(
+					controller.addRule({ tool: "execute_command", pattern: "npm test", action: "allow" }),
+					/symbolic link/i,
+				)
+				;(await fs.readFile(outsideTarget, "utf8")).should.equal(initialContent)
+				await controller.dispose()
+			} finally {
+				await fs.rm(workspaceRoot, { recursive: true, force: true })
+				await fs.rm(outsideDir, { recursive: true, force: true })
+			}
+		})
+
+		it("replaces a hard-linked .dirac/permissions.json without truncating or modifying the external target", async function () {
+			if (process.platform === "win32") this.skip()
+			const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-hlink-ws-"))
+			const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-hlink-outside-"))
+			const outsideTarget = path.join(outsideDir, "victim.json")
+			const initialContent = JSON.stringify({ allow: ["echo keep"] })
+
+			try {
+				await fs.writeFile(outsideTarget, initialContent, "utf8")
+				await fs.mkdir(path.join(workspaceRoot, ".dirac"))
+				const configPath = path.join(workspaceRoot, ".dirac", "permissions.json")
+				await fs.link(outsideTarget, configPath)
+
+				const controller = new CommandPermissionController(createWatcherFactory())
+				await controller.initialize(workspaceRoot)
+				await controller.addRule({ tool: "execute_command", pattern: "npm test", action: "allow" })
+
+				;(await fs.readFile(outsideTarget, "utf8")).should.equal(initialContent)
+				const saved = JSON.parse(await fs.readFile(configPath, "utf8"))
+				saved.rules.some((r: { pattern: string }) => r.pattern === "npm test").should.be.true()
+				;(await fs.lstat(configPath)).nlink.should.equal(1)
+				await controller.dispose()
+			} finally {
+				await fs.rm(workspaceRoot, { recursive: true, force: true })
+				await fs.rm(outsideDir, { recursive: true, force: true })
+			}
+		})
+
+		it("refuses to write or rename permissions if .dirac is swapped to a symlink during save", async function () {
+			if (process.platform === "win32") this.skip()
+			const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-swap-ws-"))
+			const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), "dirac-perm-swap-outside-"))
+			const diracDir = path.join(workspaceRoot, ".dirac")
+			const movedDirac = path.join(workspaceRoot, ".dirac-old")
+
+			try {
+				await fs.mkdir(diracDir)
+				const controller = new CommandPermissionController(createWatcherFactory())
+				await controller.initialize(workspaceRoot)
+
+				const realOpen = fs.open.bind(fs)
+				let swapped = false
+				sinon.stub(fs, "open").callsFake((async (
+					filePath: Parameters<typeof fs.open>[0],
+					flags?: Parameters<typeof fs.open>[1],
+					mode?: Parameters<typeof fs.open>[2],
+				) => {
+					if (!swapped && typeof filePath === "string" && filePath.includes(".permissions.")) {
+						swapped = true
+						await fs.rename(diracDir, movedDirac)
+						await fs.symlink(outsideDir, diracDir)
+					}
+					return realOpen(filePath, flags, mode)
+				}) as typeof fs.open)
+
+				await assert.rejects(
+					controller.addRule({ tool: "execute_command", pattern: "npm test", action: "allow" }),
+					/symbolic link|changed during save|outside/i,
+				)
+				;(await fs.readdir(outsideDir)).should.deepEqual([])
+				await controller.dispose()
+			} finally {
+				sinon.restore()
+				await fs.rm(workspaceRoot, { recursive: true, force: true })
+				await fs.rm(outsideDir, { recursive: true, force: true })
 			}
 		})
 	})
